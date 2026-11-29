@@ -919,6 +919,8 @@ function DataAccessLink() {
         {isAcosys() ? 'Data ACOSYS aktif • Keluar' : 'Keluar'}
       </button>
     )
+  // Mode link saja (tanpa sandi): tidak ada tombol masuk; pemilik masuk lewat link WA.
+  if (!session.password) return null
   return (
     <Link className="data-access" to="/masuk">
       Pemilik? Masuk untuk lihat data asli

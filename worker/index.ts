@@ -8,7 +8,18 @@
  *   Divalidasi di sini; tidak pernah ditulis ke ACOSYS.
  * - Pembatas Free Tier: limits.ts.
  */
-import { clearCookie, configured, type Env, hasSession, json, passwordOk, sessionCookie } from './auth'
+import {
+  accessKeyOk,
+  clearCookie,
+  configured,
+  type Env,
+  hasSession,
+  json,
+  LINK_MAX_AGE,
+  passwordOk,
+  passwordSet,
+  sessionCookie,
+} from './auth'
 import { askAi } from './ai'
 import { MAX_BODY_BYTES, overBudget, quotaReached, rateLimited, tooMany } from './limits'
 
@@ -184,8 +195,27 @@ async function saveRecord(request: Request, env: Env) {
 
 /* ---------- login ---------- */
 
+/**
+ * Link masuk sekali ketuk: /api/enter?k=<kunci>. Benar → cookie 1 tahun lalu ke
+ * Pilih Toko. Salah → kembali ke Pilih Toko tanpa masuk (tetap data simulasi).
+ */
+async function enter(request: Request, env: Env) {
+  const home = new URL('/pilih-toko', request.url).toString()
+  const redirect = (cookie?: string) =>
+    new Response(null, { status: 302, headers: { Location: home, ...(cookie ? { 'Set-Cookie': cookie } : {}) } })
+  if (!configured(env)) return redirect()
+  if (await rateLimited(env, request, 'login')) return tooMany()
+  if (await overBudget(env, 'login')) return quotaReached()
+  const key = new URL(request.url).searchParams.get('k') ?? ''
+  if (!(await accessKeyOk(env, key.slice(0, 200)))) {
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    return redirect()
+  }
+  return redirect(await sessionCookie(env, LINK_MAX_AGE))
+}
+
 async function login(request: Request, env: Env) {
-  if (!configured(env)) return json({ error: 'not_configured' }, 503)
+  if (!configured(env) || !passwordSet(env)) return json({ error: 'not_configured' }, 503)
   const origin = request.headers.get('Origin')
   if (origin && new URL(request.url).origin !== origin) return json({ error: 'bad_origin' }, 403)
   if (await rateLimited(env, request, 'login')) return tooMany()
@@ -209,9 +239,10 @@ async function login(request: Request, env: Env) {
 async function api(request: Request, env: Env, path: string) {
   const method = request.method
   if (path === '/api/login' && method === 'POST') return login(request, env)
+  if (path === '/api/enter' && method === 'GET') return enter(request, env)
   if (await rateLimited(env, request, 'api')) return tooMany()
   if (path === '/api/session' && method === 'GET')
-    return json({ configured: configured(env), loggedIn: await hasSession(request, env) })
+    return json({ configured: configured(env), password: passwordSet(env), loggedIn: await hasSession(request, env) })
   if (path === '/api/logout' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': clearCookie() })
 
   if (!configured(env)) return json({ error: 'not_configured' }, 503)

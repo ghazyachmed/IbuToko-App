@@ -92,8 +92,8 @@ export async function loadDevSnapshot() {
   if (isSnapshot(json)) applySnapshot(json)
 }
 
-export type CloudSession = { configured: boolean; loggedIn: boolean }
-let cloudSession: CloudSession = { configured: false, loggedIn: false }
+export type CloudSession = { configured: boolean; password: boolean; loggedIn: boolean }
+let cloudSession: CloudSession = { configured: false, password: false, loggedIn: false }
 export const getCloudSession = () => cloudSession
 
 /**
@@ -104,7 +104,11 @@ export const getCloudSession = () => cloudSession
 export async function loadCloudData() {
   const session = (await fetchJson('/api/session', 5000)) as CloudSession | null
   if (!session) return
-  cloudSession = { configured: Boolean(session.configured), loggedIn: Boolean(session.loggedIn) }
+  cloudSession = {
+    configured: Boolean(session.configured),
+    password: Boolean(session.password),
+    loggedIn: Boolean(session.loggedIn),
+  }
   if (!cloudSession.loggedIn) return
   const [json, records] = await Promise.all([fetchJson('/api/data', 15000), fetchJson('/api/records', 10000)])
   if (!isSnapshot(json)) return

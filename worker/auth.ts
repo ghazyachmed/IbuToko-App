@@ -18,15 +18,20 @@ export interface Env {
   LOGIN_LIMIT?: RateLimiter
   API_LIMIT?: RateLimiter
   APP_PASSWORD?: string
+  /** Kunci link masuk sekali ketuk (/api/enter?k=…), tanpa sandi. */
+  ACCESS_KEY?: string
   SESSION_SECRET?: string
 }
 
 const COOKIE = 'ts_session'
-const MAX_AGE = 60 * 60 * 24 * 30 // 30 hari
+const MAX_AGE = 60 * 60 * 24 * 30 // 30 hari (masuk dengan sandi)
+export const LINK_MAX_AGE = 60 * 60 * 24 * 365 // 1 tahun (masuk dengan link)
 const enc = new TextEncoder()
 
+export const passwordSet = (env: Env) => Boolean(env.APP_PASSWORD && env.APP_PASSWORD.length >= 8)
+export const linkSet = (env: Env) => Boolean(env.ACCESS_KEY && env.ACCESS_KEY.length >= 32)
 export const configured = (env: Env) =>
-  Boolean(env.APP_PASSWORD && env.APP_PASSWORD.length >= 8 && env.SESSION_SECRET && env.SESSION_SECRET.length >= 32)
+  Boolean(env.SESSION_SECRET && env.SESSION_SECRET.length >= 32 && (passwordSet(env) || linkSet(env)))
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), {
@@ -56,14 +61,27 @@ export async function passwordOk(env: Env, password: string) {
   return sameText(a, b)
 }
 
-export async function sessionCookie(env: Env) {
-  const exp = Date.now() + MAX_AGE * 1000
-  const body = `v1.${exp}`
-  const value = `${body}.${await hmac(env.SESSION_SECRET!, body)}`
-  return `${COOKIE}=${value}; Path=/api; Max-Age=${MAX_AGE}; HttpOnly; Secure; SameSite=Strict`
+/** Sidik jari kunci yang berlaku: ganti sandi/link → semua sesi lama batal. */
+async function keyId(env: Env) {
+  return (await hmac(env.SESSION_SECRET!, `kid:${env.APP_PASSWORD ?? ''}|${env.ACCESS_KEY ?? ''}`)).slice(0, 12)
 }
 
-export const clearCookie = () => `${COOKIE}=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Strict`
+export async function sessionCookie(env: Env, maxAge = MAX_AGE) {
+  const exp = Date.now() + maxAge * 1000
+  const body = `v2.${exp}.${await keyId(env)}`
+  const value = `${body}.${await hmac(env.SESSION_SECRET!, body)}`
+  // SameSite=Lax agar link dari WA (navigasi dari luar) tetap membawa cookie.
+  return `${COOKIE}=${value}; Path=/api; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`
+}
+
+/** Cocokkan kunci link secara aman (lewat HMAC, waktu tetap). */
+export async function accessKeyOk(env: Env, key: string) {
+  if (!linkSet(env) || !key) return false
+  const [a, b] = await Promise.all([hmac(env.SESSION_SECRET!, `ak:${key}`), hmac(env.SESSION_SECRET!, `ak:${env.ACCESS_KEY!}`)])
+  return sameText(a, b)
+}
+
+export const clearCookie = () => `${COOKIE}=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Lax`
 
 export async function hasSession(request: Request, env: Env) {
   if (!configured(env)) return false
@@ -74,7 +92,8 @@ export async function hasSession(request: Request, env: Env) {
     .find((part) => part.startsWith(`${COOKIE}=`))
     ?.slice(COOKIE.length + 1)
   if (!value) return false
-  const [version, exp, sig] = value.split('.')
-  if (version !== 'v1' || !exp || !sig || Number(exp) < Date.now()) return false
-  return sameText(sig, await hmac(env.SESSION_SECRET!, `v1.${exp}`))
+  const [version, exp, kid, sig] = value.split('.')
+  if (version !== 'v2' || !exp || !kid || !sig || Number(exp) < Date.now()) return false
+  if (!sameText(kid, await keyId(env))) return false
+  return sameText(sig, await hmac(env.SESSION_SECRET!, `v2.${exp}.${kid}`))
 }

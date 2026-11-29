@@ -76,7 +76,16 @@ AI mengisi formulir (maksud, barang, supplier, harga, satuan, periode) lalu app
 mengubahnya menjadi kalimat baku untuk aturan. Angka selalu dihitung dari data;
 pencatatan tetap lewat kartu konfirmasi + tombol Simpan dan validasi Worker.
 
-### Login pemilik
+### Masuk pemilik (tanpa sandi: link sekali ketuk)
+
+`scripts/make_access_link.sh` membuat link rahasia `…/api/enter?k=…` (kunci acak,
+disimpan sebagai secret `ACCESS_KEY`) dan menulisnya ke
+`~/Ghazy/ACOSYS-Data/LINK_MASUK_IBU.txt`. Ibu cukup mengetuk link itu sekali di
+HP → masuk 1 tahun. Menjalankan skrip lagi = link baru; link lama dan semua
+HP yang masuk dengan link lama otomatis keluar. Situs juga `noindex`
+(meta, header `X-Robots-Tag`, `robots.txt`) dan `Referrer-Policy: no-referrer`.
+
+### Login pemilik (opsional, dengan sandi)
 
 Secret Worker (tidak pernah di repo):
 
@@ -84,7 +93,7 @@ Secret Worker (tidak pernah di repo):
 - `APP_PASSWORD` – kata sandi pemilik, di-set sendiri oleh pemilik:
   `npx wrangler secret put APP_PASSWORD --name ibutoko-app`
 
-Tanpa `APP_PASSWORD`, semua `/api` data menolak akses dan app tetap simulasi.
+Tanpa `ACCESS_KEY` maupun `APP_PASSWORD`, semua `/api` data menolak akses dan app tetap simulasi.
 Pengunjung yang belum masuk selalu melihat data simulasi.
 
 Catatan:

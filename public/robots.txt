@@ -1,0 +1,3 @@
+# Aplikasi internal Toko Santri: jangan diindeks.
+User-agent: *
+Disallow: /

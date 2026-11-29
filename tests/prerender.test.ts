@@ -37,6 +37,11 @@ describe('prerender', () => {
     expect(out).toContain('<script type="module" src="/assets/x.js">')
   })
 
+  it('tampilan pertama tanpa animasi masuk (kelas shell-boot di <html>)', () => {
+    const out = injectShell('<!doctype html><html lang="id"><body><div id="root"></div></body></html>', '/app', shells['/app'])
+    expect(out).toContain('<html lang="id" class="shell-boot">')
+  })
+
   it('gagal keras bila #root tidak ditemukan (tidak diam-diam)', () => {
     expect(() => injectShell('<html></html>', '/app', shells['/app'])).toThrow()
   })

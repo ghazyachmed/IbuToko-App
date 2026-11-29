@@ -29,8 +29,16 @@ export function renderShells(): Record<'/pilih-toko' | '/app', Shell> {
 
 const ROOT = '<div id="root"></div>'
 
-/** Tanam shell ke index.html hasil build. */
+/**
+ * Tanam shell ke index.html hasil build. Kelas `shell-boot` di <html> membuat
+ * tampilan pertama langsung terlihat penuh (tanpa animasi masuk dari opacity 0),
+ * sehingga judul/header terhitung sebagai konten sejak gambar pertama (LCP).
+ * Router menghapus kelas ini saat pindah layar, jadi animasi transisi tetap ada.
+ */
 export function injectShell(indexHtml: string, route: string, shell: Shell) {
   if (!indexHtml.includes(ROOT)) throw new Error('prerender: <div id="root"></div> tidak ditemukan di index.html')
-  return indexHtml.replace(ROOT, `<div id="root" data-route="${route}" data-shell="${shell.mode}">${shell.html}</div>`)
+  if (!/<html(\s[^>]*)?>/.test(indexHtml)) throw new Error('prerender: tag <html> tidak ditemukan')
+  return indexHtml
+    .replace(/<html(\s[^>]*)?>/, (_tag, attrs = '') => `<html${attrs} class="shell-boot">`)
+    .replace(ROOT, `<div id="root" data-route="${route}" data-shell="${shell.mode}">${shell.html}</div>`)
 }

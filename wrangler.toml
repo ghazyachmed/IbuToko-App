@@ -1,16 +1,21 @@
-# Cloudflare Pages (git integration builds `pnpm run build` → dist/).
-# Pages Functions in functions/ get the D1 binding below.
+# Cloudflare Worker "ibutoko-app" (Workers Builds from GitHub `main`).
+# dist/ = static PWA (Workers Assets, SPA fallback). Only /api/* runs the Worker.
 name = "ibutoko-app"
-pages_build_output_dir = "dist"
-compatibility_date = "2026-11-01"
+main = "worker/index.ts"
+compatibility_date = "2026-11-19"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
 
 [[d1_databases]]
 binding = "DB"
 database_name = "toko-santri"
-database_id = "LOCAL-PLACEHOLDER"
+database_id = "64389db1-b763-4bb3-90ea-7713ca05ec5e"
 migrations_dir = "migrations"
 
-# Non-secret build/runtime settings (Pages reads these when wrangler.toml exists).
-[vars]
-NODE_VERSION = "22"
-PNPM_VERSION = "10.34.3"
+# Secrets (set with `wrangler secret put`, never in this file):
+#   SESSION_SECRET – random, signs the login cookie
+#   APP_PASSWORD   – owner password, set by the owner

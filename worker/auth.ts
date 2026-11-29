@@ -8,11 +8,10 @@ export type D1 = { prepare(sql: string): D1Stmt; batch(stmts: D1Stmt[]): Promise
 
 export interface Env {
   DB: D1
+  ASSETS: { fetch(request: Request): Promise<Response> }
   APP_PASSWORD?: string
   SESSION_SECRET?: string
 }
-
-export type Ctx = { request: Request; env: Env; next: () => Promise<Response> }
 
 const COOKIE = 'ts_session'
 const MAX_AGE = 60 * 60 * 24 * 30 // 30 hari

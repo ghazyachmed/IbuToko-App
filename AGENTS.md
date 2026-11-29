@@ -2,7 +2,7 @@
 
 Mobile-first PWA for the Gading and Palur shops. React 19 + Vite 8 + TypeScript,
 Tailwind CSS v4 (via `@tailwindcss/vite`) plus the hand-written styles in
-`src/styles/styles.css`. Static site deployed to Cloudflare Pages from `main`.
+`src/styles/styles.css`. Cloudflare Worker `ibutoko-app` (static assets + `/api` + D1), deployed from `main`.
 
 **Read `docs/PRD.md` first** for the product requirements, the owner's glossary
 and workflow, business rules, and the Phase 2 plan (database, login, AI chatbot,
@@ -38,8 +38,14 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
 
 ## Rules
 
-- The deployed app shows only simulated data (`simulated: true`), clearly
-  labelled. There is no backend, database, or login yet.
+- Visitors who are not logged in see only simulated data (`simulated: true`),
+  clearly labelled. The owner logs in at `/masuk`; then the app loads ACOSYS
+  data from Cloudflare D1 via `/api/data` (Worker in `worker/`, config in
+  `wrangler.toml`, deployed by Workers Builds from `main`). Every `/api` data
+  route requires the signed session cookie; responses are `no-store`. Never
+  store real data on the device or in the service worker cache.
+- `acosys_*` D1 tables are read-only copies replaced on each sync; new records
+  from the app go to `app_record`. Never write to ACOSYS production.
 - Real ACOSYS data (`simulated: false`) exists ONLY as a local snapshot outside
   the repo (`~/Ghazy/ACOSYS-Data/snapshot/acosys-snapshot.json`, made by
   `python3 -I scripts/acosys_snapshot.py` from the isolated Docker restore). The

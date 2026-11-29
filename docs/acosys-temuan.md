@@ -123,7 +123,7 @@ sumber di MySQL 4.1 / Windows 7 tanpa akses internet masuk.
 | Google Sheets | Tidak cocok (ratusan ribu baris, tanpa validasi) |
 | JSON snapshot | Cocok sebagai langkah pertama (ringkasan read-only) |
 | SQLite lokal | Bagus untuk analisis offline di Mac; bukan untuk akses internet |
-| **Cloudflare D1** | **Rekomendasi** – app sudah di Cloudflare Pages, SQL, gratis s/d 5 GB, Worker sebagai API privat + tool calling |
+| **Cloudflare D1** | **Rekomendasi** – app sudah di Cloudflare (Worker), SQL, gratis s/d 5 GB, Worker sebagai API privat + tool calling |
 | Supabase Postgres | Alternatif bagus bila butuh auth/realtime; tambah satu vendor |
 | API langsung ke ACOSYS | **Tidak** – harus membuka MySQL 4.1 ke internet |
 

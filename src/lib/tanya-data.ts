@@ -118,10 +118,19 @@ const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 function knownSuppliers(data: TokoData) {
   const names = new Set<string>(Object.keys(SUPPLIER_ALIASES))
   for (const product of data.products) for (const supplier of product.suppliers) names.add(supplier)
-  return [...names].map((name) => ({
-    name,
-    aliases: [...(SUPPLIER_ALIASES[name] ?? []), name.toLowerCase()].sort((a, b) => b.length - a.length),
-  }))
+  // Nama pendek: kata pertama (≥4 huruf) bila hanya dipakai satu supplier,
+  // mis. "Lemindo" → "LEMINDO Q-Bond" dari data ACOSYS.
+  const firstWord = (name: string) => name.toLowerCase().split(/[\s(/-]+/)[0] ?? ''
+  const firstCount = new Map<string, number>()
+  for (const name of names) firstCount.set(firstWord(name), (firstCount.get(firstWord(name)) ?? 0) + 1)
+  return [...names].map((name) => {
+    const short = firstWord(name)
+    const extra = short.length >= 4 && short !== name.toLowerCase() && firstCount.get(short) === 1 ? [short] : []
+    return {
+      name,
+      aliases: [...(SUPPLIER_ALIASES[name] ?? []), name.toLowerCase(), ...extra].sort((a, b) => b.length - a.length),
+    }
+  })
 }
 
 function findSuppliers(text: string, data: TokoData) {
@@ -177,9 +186,16 @@ const UNIT_WORDS: Array<[RegExp, string[]]> = [
 ]
 
 function unitFromWord(word: string, product: ProductView) {
-  const entry = UNIT_WORDS.find(([pattern]) => pattern.test(word.trim().toLowerCase()))
+  const said = word.trim().toLowerCase()
+  const own = [product.purchaseUnit, product.baseUnit]
+  // Satuan ACOSYS ditulis bebas ("Biji", "meter", "M"): cocokkan langsung dulu.
+  const exact = own.find((unit) => unit.trim().toLowerCase() === said)
+  if (exact) return exact
+  const entry = UNIT_WORDS.find(([pattern]) => pattern.test(said))
   if (!entry) return null
-  return entry[1].find((unit) => unit === product.purchaseUnit || unit === product.baseUnit) ?? entry[1][0]
+  const sameGroup = own.find((unit) => entry[0].test(unit.trim().toLowerCase()))
+  if (sameGroup) return sameGroup
+  return entry[1].find((unit) => own.includes(unit)) ?? entry[1][0]
 }
 
 function parseUnitPhrase(text: string) {
@@ -315,7 +331,11 @@ function inputAnswer(question: string, branch: Branch, data: TokoData, money: Mo
     return {
       branch,
       tone: 'warning',
-      lines: [`Satuannya pakai ${product.purchaseUnit} atau ${product.baseUnit} ya, Bu.`],
+      lines: [
+        product.purchaseUnit === product.baseUnit
+          ? `Satuannya pakai ${product.baseUnit} ya, Bu.`
+          : `Satuannya pakai ${product.purchaseUnit} atau ${product.baseUnit} ya, Bu.`,
+      ],
       sources: [],
     }
 

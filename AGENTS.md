@@ -4,7 +4,7 @@ Mobile-first PWA for the Gading and Palur shops. React 19 + Vite 8 + TypeScript,
 Tailwind CSS v4 (via `@tailwindcss/vite`) plus the hand-written styles in
 `src/styles/styles.css`. Cloudflare Worker `ibutoko-app` (static assets + `/api` + D1 + Workers AI), deployed by Workers Builds from `main`.
 
-**Read `docs/PRD.md` first** for the product requirements, the owner's glossary
+**Read `docs/PRD.md` first** (product) and `docs/arsitektur.md` (architecture, ADRs, capacity vs Free plan) for the product requirements, the owner's glossary
 and workflow, business rules, and the Phase 2 plan (database, login, AI chatbot,
 OCR, ACOSYS). Update its decision log when a product decision changes.
 
@@ -13,7 +13,8 @@ OCR, ACOSYS). Update its decision log when a product decision changes.
 - `pnpm install`
 - `pnpm dev` — local dev server
 - `pnpm run typecheck`
-- `pnpm run build` — typecheck + production build into `dist/`
+- `pnpm test` — Vitest (36+ tests incl. `tests/security.test.ts`); write the test first for every new feature
+- `pnpm run build` — typecheck + tests + production build into `dist/` (tests gate every deploy)
 - `pnpm preview` — serve `dist/` locally
 
 Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).

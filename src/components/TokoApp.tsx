@@ -1568,6 +1568,8 @@ function CashBook() {
   const { branch, payments, invoices, customerIncome } = useStore()
   const [filter, setFilter] = useState<'Semua' | 'Masuk' | 'Keluar'>('Semua')
   const month = referenceDate(branch).slice(0, 7)
+  // Cari nota per pembayaran dalam O(1), bukan .find() berulang (O(n×m)).
+  const invoiceById = useMemo(() => new Map(invoices.map((invoice) => [invoice.id, invoice])), [invoices])
   const rows = [
     ...customerIncome
       .filter((item) => item.branch === branch)
@@ -1588,7 +1590,7 @@ function CashBook() {
     ...payments
       .filter((payment) => payment.branch === branch)
       .map((payment) => {
-        const invoice = invoices.find((item) => item.id === payment.invoiceId)!
+        const invoice = invoiceById.get(payment.invoiceId)!
         return {
           id: payment.id,
           date: payment.date,

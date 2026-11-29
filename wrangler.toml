@@ -46,3 +46,9 @@ namespace_id = "41002"
 # Secrets (set with `wrangler secret put`, never in this file):
 #   SESSION_SECRET – random, signs the login cookie
 #   APP_PASSWORD   – owner password, set by the owner
+
+# Workers Logs (gratis di Free plan): simpan log terstruktur dari worker/index.ts
+# (tanpa IP, cookie, body, atau data keuangan) untuk observability.
+[observability]
+enabled = true
+head_sampling_rate = 1

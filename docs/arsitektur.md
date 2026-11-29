@@ -97,20 +97,25 @@ Responsibility (pemeriksaan rute), Outbox (pengiriman andal).
 |---|---|
 | `/api/health`, `/api/session` | TTFB 117–131 ms (edge SIN) |
 | `/api/data` | 3,13 MB mentah → **276 KB** terkirim (brotli); TTFB 0,6–1,3 s |
-| Lighthouse HP (4G lambat, simulasi) | Performa 92–93, **LCP 2,9 s**, FCP 2,2 s, **CLS 0**, **TBT ≤ 4 ms** |
-| Lighthouse desktop | Performa 99, LCP 0,85 s, CLS 0, TBT 0 ms |
-| Bundle JS | 98 KB (gzip) |
+| Lighthouse HP (4G lambat, simulasi; median 5×) | Performa **99**, **LCP 1,79 s** (maks 2,47 s), FCP 1,64 s, **CLS 0**, TBT ≤ 8 ms |
+| Lighthouse desktop | Performa 99, LCP 0,77 s, CLS 0, TBT 0 ms |
+| Bundle JS awal | 88,6 KB (gzip); Tanya & Catat terpisah 10,5 KB, di-prefetch saat senggang |
 
-Yang sudah dioptimalkan: pengunjung langsung tampil tanpa menunggu server
-(sebelumnya menunggu `/api/session`); preload dua font penting; cache data 5
-menit di memori Worker; kolom + indeks `product_key`; tidak ada main-thread
-blocking berarti (TBT ≤ 4 ms).
+Yang sudah dioptimalkan (LCP HP 2,9 s → 1,79 s):
+- **Prerender saat build**: `pilih-toko.html` di-*hydrate* (DOM dipakai ulang),
+  `app.html` mendapat header pink; tampilan muncul sebelum JavaScript.
+- **CSS penting disematkan** (beasties, ±9 KB) + dua `@font-face` utama; CSS
+  penuh dipindah ke akhir body tanpa skrip inline (CSP tetap ketat).
+- **Animasi masuk pertama dilewati** di halaman prerender, sehingga judul
+  terhitung sebagai konten sejak gambar pertama; transisi antar-layar tetap beranimasi.
+- **Code splitting** Tanya & Catat + prefetch saat senggang.
+- Pengunjung tampil tanpa menunggu server; preload dua font penting; cache
+  data 5 menit di memori Worker; kolom + indeks `product_key`.
 
-**Sisa yang paling berdampak** (urut): (1) *prerender* layar Pilih Toko ke HTML
-saat build agar FCP/LCP tidak menunggu JavaScript (perkiraan LCP HP ±1,5 s);
-(2) *code splitting* layar Tanya & Catat (±57 KB JS tidak terpakai di layar
-awal); (3) cache data di **Cache API edge** agar cache dipakai bersama
-antar-isolate, bukan per isolate.
+**Sisa yang paling berdampak**: (1) cache data di **Cache API edge** agar
+dipakai bersama antar-isolate; (2) jalur pemilik sengaja menunggu data asli
+(±1 s) agar tidak sempat melihat angka simulasi — bisa diganti kerangka
+"Memuat data…" bila terasa lambat.
 
 ### Reliability
 - **Outbox**: catatan dikirim berurutan, diulang saat sinyal jelek (backoff),
@@ -118,7 +123,7 @@ antar-isolate, bukan per isolate.
   (`INSERT OR IGNORE` per id) sehingga pengulangan tidak menggandakan data.
 - **Validasi di server** untuk semua tulisan (nota ada, jumlah ≤ nilai nota,
   harga jual ≥ harga beli terakhir).
-- **Gerbang kualitas**: 36 tes otomatis wajib lolos sebelum build/deploy.
+- **Gerbang kualitas**: 43 tes otomatis wajib lolos sebelum build/deploy.
 - **Pemulihan data**: D1 Time Travel (pemulihan ke titik waktu 7 hari, bawaan)
   + arsip snapshot terenkripsi di Google Drive.
 - **Kelemahan**: sinkron ACOSYS → D1 masih manual (lihat §7).
@@ -191,7 +196,7 @@ Paket gratis tidak pernah ditagih; bila batas terlewati, permintaan ditolak
    menandainya "Perlu dicek".
 3. **Satu kunci untuk satu pemilik**; belum ada audit siapa melakukan apa
    bila nanti ada beberapa pengguna.
-4. **LCP HP 2,9 s** pada simulasi 4G lambat (di atas target 2,5 s).
+4. Jalur pemilik menunggu data asli (±1 s, 276 KB) sebelum tampil — disengaja.
 5. **SEO 63 di Lighthouse** — disengaja (noindex) karena ini aplikasi
    internal berisi data keuangan.
 6. `http://` belum dialihkan ke `https://` (butuh pengaturan zona).
@@ -202,7 +207,6 @@ Paket gratis tidak pernah ditagih; bila batas terlewati, permintaan ditolak
 | Langkah | Pemicu | Manfaat |
 |---|---|---|
 | Always Use HTTPS + Bot Fight Mode (dashboard) | Sekarang | Tutup celah MitM pertama kali buka |
-| Prerender Pilih Toko + code splitting Tanya & Catat | Sekarang | LCP HP ±1,5 s |
 | Sinkron otomatis dari PC toko (user MySQL read-only + jadwal harian, kirim keluar via HTTPS) | Setelah izin pemilik untuk mengubah PC toko | Data selalu terbaru tanpa Mac |
 | R2 untuk foto nota/bukti bayar + OCR | Saat fitur foto nota dimulai | Bukti tersimpan aman, gratis s/d 10 GB |
 | Cloudflare Queues untuk OCR/AI berat | Bila ada pekerjaan > 10 ms CPU atau lonjakan | Kerja di latar, tidak menahan Ibu |
@@ -215,7 +219,7 @@ Paket gratis tidak pernah ditagih; bila batas terlewati, permintaan ditolak
 | Area | Status | Bukti |
 |---|---|---|
 | Scalability, Availability | ✅ | Serverless edge + CDN; §4, §5 |
-| Performance | ✅ / ⚠️ LCP HP | §4 (angka Lighthouse) |
+| Performance | ✅ | §4 (Lighthouse HP 99, desktop 99) |
 | Reliability | ✅ | Outbox, idempoten, tes, Time Travel |
 | Security, WAF/DDoS, MitM | ✅ / ⚠️ Always Use HTTPS | §4 Security |
 | SQLi, HTML injection, lainnya | ✅ | `tests/security.test.ts` |
@@ -227,7 +231,7 @@ Paket gratis tidak pernah ditagih; bila batas terlewati, permintaan ditolak
 | Queue (bursty) | ✅ HP / ⏳ server | Outbox di HP; Queues di roadmap |
 | Observability | ✅ | Workers Logs, log terstruktur, `/api/health`, Cloudflare Web Analytics (RUM) |
 | Microservice | ➖ sengaja tidak | ADR #1 |
-| Main thread, rendering, async | ✅ | TBT ≤ 4 ms; render tanpa menunggu server; kirim async |
+| Main thread, rendering, async | ✅ | TBT ≤ 8 ms; prerender + hydrate; code splitting; kirim async |
 | Garbage collection | ✅ | Cache TTL melepas referensi; data asli tidak ditimbun di HP |
 | DB indexing, query optimization | ✅ | Indeks per tabel; `product_key` menggantikan scan `json_extract` |
 | Caching | ✅ | Memori Worker 5 menit, CDN untuk aset (immutable 1 tahun) |
@@ -235,6 +239,6 @@ Paket gratis tidak pernah ditagih; bila batas terlewati, permintaan ditolak
 | CDN | ✅ | Workers Assets |
 | Rate limiting (token/leaky bucket, fixed/sliding window) | ✅ | Token bucket (HP), leaky bucket (outbox), fixed window harian (`api_usage`), window 60 s per IP (binding Cloudflare) |
 | Aksesibilitas Lighthouse | ✅ 100 | §4 |
-| CLS / LCP | ✅ CLS 0 / ⚠️ LCP HP 2,9 s | §4 |
-| TDD | ✅ | 36 tes, gerbang build |
+| CLS / LCP | ✅ CLS 0 / LCP HP 1,79 s | §4 |
+| TDD | ✅ | 43 tes (termasuk prerender & keamanan), gerbang build |
 | SEO-friendly | ➖ sengaja noindex | Aplikasi internal; metadata dan HTML semantik tetap ada |

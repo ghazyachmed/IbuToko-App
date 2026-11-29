@@ -3466,3 +3466,98 @@ a,
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Kirim Data ACOSYS (Chrome di Lenovo) */
+.kirim .kirim-card {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+}
+.kirim h2 {
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+.kirim p,
+.kirim .kirim-hint {
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.kirim code {
+  font-size: 0.9375rem;
+  word-break: break-all;
+}
+.kirim-branches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.kirim-branches button,
+.kirim-pick {
+  display: grid;
+  gap: 2px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.kirim-branches button small {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.kirim-branches button.on {
+  border-color: var(--pink);
+  background: #fff0f6;
+}
+.kirim-branches button:disabled,
+.kirim-pick:disabled,
+.kirim .primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.kirim-summary {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.kirim-summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 1rem;
+}
+.kirim-summary dt {
+  color: var(--muted);
+}
+.kirim-summary dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.kirim-summary dd.nowrap {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.kirim progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--pink);
+}
+.kirim-ok {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #eafaf0;
+}

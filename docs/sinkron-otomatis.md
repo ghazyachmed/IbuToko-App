@@ -1,13 +1,16 @@
-# Sinkron Otomatis ACOSYS → Cloud
+# Sinkron ACOSYS → Cloud
 
-**Status 29 Nov 2026:** sisi cloud **sudah dibangun dan diuji ujung-ke-ujung**
-(lihat §5). Tinggal **memasang agen di 2 PC kasir** (Gading & Palur) dan
-mengisi 3 rahasia. Sampai itu selesai, data ACOSYS di app tetap salinan per
-23/27 Okt 2026.
+**Status 29 Nov 2026:**
+- **Cara utama sekarang: manual dari Lenovo** lewat halaman *Kirim Data
+  ACOSYS* di Chrome → panduan [kirim-dari-lenovo.md](kirim-dari-lenovo.md).
+  Sudah dibangun dan diuji ujung-ke-ujung dengan folder salinan asli.
+- **Otomatis penuh dari PC kasir** (agen terjadwal, dokumen ini): sisi cloud
+  dan agen sudah jadi, tetapi **belum dipasang** karena belum ada akses ke PC
+  kasir Gading/Palur. Bisa dinyalakan kapan saja akses itu ada.
 
-Transaksi harian dicatat di **PC kasir masing-masing toko** (bukan Lenovo), jadi
-tiap toko punya agen sendiri dan **diperbarui terpisah**: bila malam ini hanya
-Gading yang terkirim, data Palur tetap utuh.
+Keduanya memakai pengolah yang sama (`scripts/sync_from_inbox.py`, GitHub
+Actions 22.00/07.00 WIB) dan aturan yang sama: per toko, hanya 7 tabel, data
+tidak pernah mundur, catatan chatbot tidak tersentuh.
 
 ## 1. Kendala yang dipecahkan rancangan ini
 

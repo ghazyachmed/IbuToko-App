@@ -143,7 +143,8 @@ dipakai bersama antar-isolate; (2) jalur pemilik sengaja menunggu data asli
 - **Gerbang kualitas**: 43 tes otomatis wajib lolos sebelum build/deploy.
 - **Pemulihan data**: D1 Time Travel (pemulihan ke titik waktu 7 hari, bawaan)
   + arsip snapshot terenkripsi di Google Drive.
-- **Kelemahan**: sinkron ACOSYS → D1 masih manual (rencana otomatis: `docs/sinkron-otomatis.md`).
+- **Sinkron ACOSYS**: manual dari Chrome di Lenovo (`docs/kirim-dari-lenovo.md`), diolah otomatis
+  oleh GitHub Actions; otomatis penuh dari PC kasir siap dipasang (`docs/sinkron-otomatis.md`).
 
 ### Availability
 - Edge Cloudflare (SLA platform), tanpa server yang harus menyala; app tidak
@@ -207,7 +208,8 @@ Paket gratis tidak pernah ditagih; bila batas terlewati, permintaan ditolak
 
 ## 7. Risiko dan kekurangan (jujur)
 
-1. **Sinkron ACOSYS manual** dan data D1 berhenti di akhir Oktober 2026.
+1. **Sinkron ACOSYS masih dipicu manual** (dari Lenovo) dan data D1 per akhir Oktober 2026
+   sampai salinan baru dikirim.
    PC sumber transaksi harian juga belum dipastikan.
 2. **Stok Palur di ACOSYS tidak bisa dipercaya** (303 barang minus); app
    menandainya "Perlu dicek".
@@ -224,7 +226,7 @@ Paket gratis tidak pernah ditagih; bila batas terlewati, permintaan ditolak
 | Langkah | Pemicu | Manfaat |
 |---|---|---|
 | Always Use HTTPS + Bot Fight Mode (dashboard) | Sekarang | Tutup celah MitM pertama kali buka |
-| Sinkron otomatis dari PC kasir → Worker → GitHub Actions → D1 (`docs/sinkron-otomatis.md`) | Setelah PC sumber dipastikan + izin pemilik + API token D1 | Data terbaru tiap pagi tanpa Mac |
+| Sinkron otomatis dari PC kasir (agen sudah jadi, `docs/sinkron-otomatis.md`) | Bila ada akses ke PC kasir Gading/Palur | Data terbaru tiap pagi tanpa campur tangan |
 | R2 untuk foto nota/bukti bayar + OCR | Saat fitur foto nota dimulai | Bukti tersimpan aman, gratis s/d 10 GB |
 | Cloudflare Queues untuk OCR/AI berat | Bila ada pekerjaan > 10 ms CPU atau lonjakan | Kerja di latar, tidak menahan Ibu |
 | Cache API edge untuk `/api/data` | Bila pemakaian D1 baca mendekati 50% | Cache dipakai bersama antar-isolate |

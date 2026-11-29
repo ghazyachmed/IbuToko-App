@@ -36,6 +36,11 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
   browser-dependent inside `BranchPickerView` must be gated by `useHydrated()`,
   and `usePathname`'s server snapshot must stay the real browser path.
   Never put data in a prerendered shell (tests enforce this).
+- `src/components/KirimAcosys.tsx` + `src/lib/acosys-upload.ts` — `/kirim-acosys`:
+  the owner (Chrome on the Lenovo) picks a COPY folder; the page sends only the
+  7 tables' MyISAM files (TSFOLDER1 format, gzip, SHA-256, 800k-char parts) to
+  `POST /api/sync/owner-upload` (owner session). Rejects wrong-branch folder
+  names, incomplete folders, and files changed < 10 min ago (live database).
 - `src/router.tsx` — tiny History-API router; keep existing paths.
 - `src/data/katalog.ts` — products from the Toko Santri Nonongan catalogue
   (names, categories, sell units, retail prices) + simulated purchase units.

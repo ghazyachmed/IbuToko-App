@@ -67,3 +67,34 @@ describe('POST /api/sync/upload (agen PC kasir)', () => {
     expect(res.status).toBe(403)
   })
 })
+
+describe('POST /api/sync/owner-upload (halaman Kirim Data ACOSYS di Chrome Lenovo)', () => {
+  async function ownerCookie(env: any) {
+    const res = await dispatch(
+      new Request('https://ibu.test/api/enter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'k'.repeat(40) }) }),
+      env,
+      new FakeRepo(),
+    )
+    return (res.headers.get('Set-Cookie') ?? '').split(';')[0]
+  }
+  const ownerUpload = (body: unknown, cookie = '') =>
+    new Request('https://ibu.test/api/sync/owner-upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+      body: JSON.stringify(body),
+    })
+
+  it('tanpa sesi pemilik → 401', async () => {
+    const repo = new FakeRepo()
+    expect((await dispatch(ownerUpload(part()), makeEnv(), repo)).status).toBe(401)
+    expect(repo.inbox).toHaveLength(0)
+  })
+  it('dengan sesi pemilik → tersimpan, validasi sama dengan agen', async () => {
+    const env = makeEnv({ SYNC_KEY: '' }) // tidak butuh SYNC_KEY
+    const cookie = await ownerCookie(env)
+    const repo = new FakeRepo()
+    expect((await dispatch(ownerUpload(part(), cookie), env, repo)).status).toBe(201)
+    expect((await dispatch(ownerUpload(part({ branch: 'Nonongan' }), cookie), env, repo)).status).toBe(422)
+    expect(repo.inbox).toHaveLength(1)
+  })
+})

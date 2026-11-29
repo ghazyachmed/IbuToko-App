@@ -1,5 +1,6 @@
-# Sinkron otomatis ACOSYS → D1. Agen di PC kasir tiap toko mengunggah ekspor
-# (baca-saja) ke /api/sync/upload sekitar 21.30 WIB; workflow ini mengolahnya.
+# Sinkron ACOSYS → D1. Kiriman masuk ke /api/sync/upload dari Lenovo (manual,
+# "Kirim ke Toko Santri.bat") atau dari agen PC kasir (terjadwal); workflow ini
+# mengolahnya tiap 22.00/07.00 WIB, atau langsung lewat tombol "Run workflow".
 # Repo publik → log publik: skrip sengaja tidak mencetak data (lihat
 # scripts/sync_from_inbox.py). Butuh secret: CLOUDFLARE_API_TOKEN (izin D1 Edit
 # saja) dan CLOUDFLARE_ACCOUNT_ID.
@@ -57,4 +58,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # Klien MySQL 5.5 yang sama dengan servernya (lewat Docker, jaringan host).
           ACOSYS_MYSQL: docker run --rm -i --network host mysql:5.5 mysql -h 127.0.0.1 -uroot
+          # Mode folder (kiriman dari Lenovo): file tabel disalin ke container MySQL ini.
+          ACOSYS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
         run: python3 -I scripts/sync_from_inbox.py

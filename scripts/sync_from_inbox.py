@@ -18,8 +18,15 @@ Bila satu cabang gagal (dump rusak, checksum beda), cabang lain tetap jalan
 dan data lama cabang itu tetap tampil di app. Keluar dengan kode 1 agar
 GitHub mengirim email gagal.
 
+Dua jenis kiriman:
+  - dump SQL (agen di PC kasir, user MySQL khusus-baca), atau
+  - "mode folder" (dari Lenovo): file tabel MyISAM salinan (.frm/.MYD/.MYI) untuk
+    7 tabel saja, diawali penanda TSFOLDER1. Tidak butuh user/sandi MySQL.
+
 Env: ACOSYS_MYSQL = perintah klien MySQL (mis. "mysql -h 127.0.0.1 -uroot");
      kosong = Docker lokal `acosys-restore`.
+     ACOSYS_MYSQL_CONTAINER = container MySQL untuk mode folder (default
+     `acosys-restore`; di GitHub Actions: id service container).
 """
 import argparse
 import base64
@@ -39,6 +46,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_NAME = {"Gading": "sync_gading", "Palur": "sync_palur"}
 # Hanya tabel ini yang boleh dimuat dari dump (sama dengan yang dibaca snapshot).
 ALLOWED_TABLES = {"barang", "jenisbarang", "supplier", "stock", "pembelian", "detailbeli", "penjualan"}
+FOLDER_MAGIC = b"TSFOLDER1\n"
+FOLDER_EXTS = ("frm", "MYD", "MYI")
 
 
 def wrangler(args, target):
@@ -106,6 +115,43 @@ def check_dump(sql_bytes):
     return re.sub(r"\bTYPE\s*=\s*(MyISAM|InnoDB|HEAP)", r"ENGINE=\1", text).encode("latin-1")
 
 
+def parse_folder(payload):
+    """TSFOLDER1: baris 'nama<TAB>panjang' lalu isi file. Hanya 7 tabel × 3 file."""
+    pos, files = len(FOLDER_MAGIC), {}
+    allowed = {f"{t}.{e.lower()}": f"{t}.{e}" for t in ALLOWED_TABLES for e in FOLDER_EXTS}
+    while pos < len(payload):
+        end = payload.index(b"\n", pos)
+        name, _, size = payload[pos:end].decode("ascii").partition("\t")
+        canonical = allowed.get(name.lower())
+        if not canonical:
+            raise ValueError(f"file tidak diizinkan dalam kiriman: {name[:60]!r}")
+        size = int(size)
+        if size < 0 or end + 1 + size > len(payload):
+            raise ValueError("kiriman folder terpotong")
+        files[canonical] = payload[end + 1:end + 1 + size]
+        pos = end + 1 + size
+    missing = sorted(set(allowed.values()) - set(files))
+    if missing:
+        raise ValueError(f"file tabel kurang: {missing[:5]}")
+    return files
+
+
+def load_folder_into_mysql(branch, files, workdir):
+    """Sama dengan sinkron manual: salin file MyISAM → FLUSH → repair (upgrade 4.1 → 5.5)."""
+    db = DB_NAME[branch]
+    container = os.environ.get("ACOSYS_MYSQL_CONTAINER", "acosys-restore")
+    folder = os.path.join(workdir, db)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    for name, data in files.items():
+        with open(os.path.join(folder, name), "wb") as fh:
+            fh.write(data)
+    mysql(["-e", f"DROP DATABASE IF EXISTS {db}"])
+    subprocess.run(["docker", "cp", folder, f"{container}:/var/lib/mysql/{db}"], check=True, capture_output=True)
+    subprocess.run(["docker", "exec", "-u", "0", container, "chown", "-R", "mysql:mysql", f"/var/lib/mysql/{db}"], check=True, capture_output=True)
+    mysql(["-e", "FLUSH TABLES"])
+    subprocess.run(["docker", "exec", container, "mysqlcheck", "--repair", "--silent", "--databases", db], check=True, capture_output=True)
+
+
 def load_into_mysql(branch, sql_bytes):
     db = DB_NAME[branch]
     mysql(["-e", f"DROP DATABASE IF EXISTS {db}; CREATE DATABASE {db} DEFAULT CHARACTER SET latin1"])
@@ -115,10 +161,14 @@ def load_into_mysql(branch, sql_bytes):
 def process(branch, batch, target, workdir):
     assert branch in DB_NAME, "cabang tidak sah"
     print(f"[{branch}] memproses unggahan ({batch['parts']} potongan)")
-    load_into_mysql(branch, check_dump(fetch_payload(batch, target)))
+    payload = fetch_payload(batch, target)
+    if payload.startswith(FOLDER_MAGIC):
+        load_folder_into_mysql(branch, parse_folder(payload), workdir)
+    else:
+        load_into_mysql(branch, check_dump(payload))
     snap = os.path.join(workdir, f"snap-{branch}.json")
     sql = os.path.join(workdir, f"d1-{branch}.sql")
-    source = f"Agen PC kasir {branch} ({batch['batch_id']})"
+    source = f"Kiriman {branch} ({batch['batch_id']})"
     # Senyap: repo publik → log GitHub Actions publik. Jangan cetak angka/nama data.
     run_quiet([sys.executable, "-I", "scripts/acosys_snapshot.py", "--branches", branch,
                "--db", f"{branch}={DB_NAME[branch]}", "--source", f"{branch}={source}", "--out", snap])

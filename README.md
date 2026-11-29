@@ -50,7 +50,7 @@ npx wrangler d1 execute toko-santri --remote --file ~/Ghazy/ACOSYS-Data/snapshot
 
 | Sumber | Masuk ke | Cara |
 |---|---|---|
-| ACOSYS (Gading & Palur) | tabel `acosys_*` (diganti per cabang) | **otomatis**: agen PC kasir tiap malam (setelah dipasang); **manual**: `scripts/sync_acosys.sh --gading <folder> --palur <folder>` |
+| ACOSYS (Gading & Palur) | tabel `acosys_*` (diganti per cabang) | **utama**: Chrome di Lenovo → `/kirim-acosys` (pilih folder salinan → Kirim), diolah GitHub Actions 22.00 WIB — `docs/kirim-dari-lenovo.md`; **otomatis** (bila ada akses PC kasir): `agent/windows/`; **dari Mac**: `scripts/sync_acosys.sh` |
 | Catatan Ibu dari WA, pembayaran, harga jual (tidak ada di ACOSYS) | tabel `app_record` | dicatat di app (Tanya & Catat / Sudah Bayar) setelah masuk; divalidasi Worker |
 
 Sinkron ACOSYS tidak pernah menghapus `app_record`, dan hanya mengganti cabang yang

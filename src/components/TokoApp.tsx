@@ -46,6 +46,8 @@ import { Brand, BranchPickerView, Heart, HomeHero, Rays, StoreIcon, useHydrated 
 // Tanya & Catat dimuat terpisah (lihat AskData.tsx).
 const loadAskData = () => import('./AskData')
 const AskData = lazy(loadAskData)
+// Kirim Data ACOSYS (Chrome di Lenovo), dimuat hanya bila dibuka.
+const KirimAcosys = lazy(() => import('./KirimAcosys'))
 
 type PaymentMethod = 'bca' | 'bri' | 'cash'
 type Invoice = InvoiceView
@@ -859,15 +861,20 @@ function DataAccessLink() {
   if (import.meta.env.DEV || !session.configured) return null
   if (session.loggedIn)
     return (
-      <button
-        className="data-access"
-        onClick={async () => {
-          await cloudLogout()
-          window.location.assign('/pilih-toko')
-        }}
-      >
-        {isAcosys() ? 'Data ACOSYS aktif • Keluar' : 'Keluar'}
-      </button>
+      <>
+        <Link className="data-access" to="/kirim-acosys">
+          Kirim salinan ACOSYS (dari Lenovo)
+        </Link>
+        <button
+          className="data-access"
+          onClick={async () => {
+            await cloudLogout()
+            window.location.assign('/pilih-toko')
+          }}
+        >
+          {isAcosys() ? 'Data ACOSYS aktif • Keluar' : 'Keluar'}
+        </button>
+      </>
     )
   return (
     <Link className="data-access" to="/masuk">
@@ -1629,6 +1636,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/$/, 'Pasang Aplikasi'],
   [/^\/pilih-toko$/, 'Pilih Toko'],
   [/^\/masuk$/, 'Masuk'],
+  [/^\/kirim-acosys$/, 'Kirim Data ACOSYS'],
   [/^\/app$/, 'Beranda'],
   [/^\/app\/buku-besar$/, 'Buku Besar'],
   [/^\/app\/buku-besar\/supplier\//, 'Nota Supplier'],
@@ -1650,6 +1658,12 @@ function Screens() {
   if (pathname === '/login') return <Navigate to="/pilih-toko" replace />
   if (pathname === '/pilih-toko') return <BranchPicker />
   if (pathname === '/masuk') return <LoginPage />
+  if (pathname === '/kirim-acosys')
+    return (
+      <Suspense fallback={<main className="page inner" aria-busy="true" />}>
+        <KirimAcosys />
+      </Suspense>
+    )
   if (pathname.startsWith('/app') && !branch) return <Navigate to="/pilih-toko" replace />
   if (pathname === '/app') return <Home />
   if (pathname === '/app/buku-besar') return <Ledger />

@@ -5,14 +5,31 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File acosys-sync.ps1 [-DryRun]
 #
+# Mode folder (Lenovo, manual): kirim file tabel dari FOLDER SALINAN, tanpa user
+# MySQL/sandi. Folder yang sedang ditulis (berubah < 10 menit) ditolak.
+#   ... acosys-sync.ps1 -Folder "E:\data_acosys\toko_santri_gading231026" -Cabang Gading
+#
 # Konfigurasi: config.ps1 (lihat config.example.ps1). Rahasia: setup-secrets.ps1.
-param([switch]$DryRun, [string]$DumpFile = '')
+param([switch]$DryRun, [string]$DumpFile = '', [string]$Folder = '', [string]$Cabang = '')
 
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Definition
 . (Join-Path $Here 'config.ps1')
 $LogFile = Join-Path $Here 'agent.log'
+if ($Cabang) { $Branch = $Cabang }
+if (-not (Get-Variable Branch -ErrorAction SilentlyContinue) -or @('Gading', 'Palur') -notcontains $Branch) {
+  throw 'Cabang harus Gading atau Palur (config.ps1 atau -Cabang).'
+}
+$Tables = @('barang', 'jenisbarang', 'supplier', 'stock', 'pembelian', 'detailbeli', 'penjualan')
+# Nama folder salinan harus menunjukkan cabangnya (mencegah data Palur terkirim sebagai Gading).
+$BranchPattern = @{ 'Gading' = 'gad'; 'Palur' = 'palur' }
+function Test-FolderBranch([string]$Path, [string]$Name) {
+  $leaf = Split-Path -Leaf $Path
+  $mine = $leaf.ToLower().Contains($BranchPattern[$Name])
+  $other = $BranchPattern.Keys | Where-Object { $_ -ne $Name } | Where-Object { $leaf.ToLower().Contains($BranchPattern[$_]) }
+  return ($mine -and -not $other)
+}
 
 function Write-Log([string]$Message) {
   $line = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $Message
@@ -56,6 +73,30 @@ function New-Dump([string]$WorkDir) {
   return $target
 }
 
+# Mode folder: penanda TSFOLDER1, lalu per file "nama<TAB>panjang<LF>" + isi.
+# Hanya 7 tabel x (.frm, .MYD, .MYI); tabel sandi/pelanggan tidak pernah dibaca.
+function New-FolderPayload([string]$Path) {
+  if (-not (Test-Path $Path)) { throw "Folder tidak ditemukan: $Path" }
+  $limit = (Get-Date).AddMinutes(-10)
+  $buffer = New-Object IO.MemoryStream
+  $magic = [Text.Encoding]::ASCII.GetBytes("TSFOLDER1`n")
+  $buffer.Write($magic, 0, $magic.Length)
+  foreach ($table in $Tables) {
+    foreach ($ext in @('frm', 'MYD', 'MYI')) {
+      $file = Join-Path $Path ($table + '.' + $ext)
+      if (-not (Test-Path $file)) { throw "File tabel tidak ada: $file" }
+      if ((Get-Item $file).LastWriteTime -gt $limit) {
+        throw "Folder sedang dipakai/ditulis ($table.$ext baru berubah). Pilih folder SALINAN, bukan database aktif."
+      }
+      $bytes = [IO.File]::ReadAllBytes($file)
+      $header = [Text.Encoding]::ASCII.GetBytes($table + '.' + $ext + "`t" + $bytes.Length + "`n")
+      $buffer.Write($header, 0, $header.Length)
+      $buffer.Write($bytes, 0, $bytes.Length)
+    }
+  }
+  return ,$buffer.ToArray()
+}
+
 function Compress-Bytes([byte[]]$Raw) {
   $buffer = New-Object IO.MemoryStream
   $gzip = New-Object IO.Compression.GZipStream($buffer, [IO.Compression.CompressionMode]::Compress)
@@ -93,12 +134,20 @@ function Send-Part([string]$Json, [string]$Key) {
 $work = Join-Path ([IO.Path]::GetTempPath()) ('tsync-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
-  Write-Log "Mulai sinkron $Branch ($Database)"
+  Write-Log "Mulai sinkron $Branch"
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]3072 }   # TLS 1.2
   catch { Write-Log 'Peringatan: TLS 1.2 tidak tersedia di .NET ini; memakai bawaan.' }
 
-  $dump = New-Dump $work
-  $raw = [IO.File]::ReadAllBytes($dump)
+  if ($Folder) {
+    if (-not (Test-FolderBranch $Folder $Branch)) {
+      throw ('Nama folder "{0}" bukan milik cabang {1}. Data dua toko tidak boleh tercampur.' -f (Split-Path -Leaf $Folder), $Branch)
+    }
+    Write-Log "Mode folder: $Folder"
+    $raw = New-FolderPayload $Folder
+  } else {
+    $dump = New-Dump $work
+    $raw = [IO.File]::ReadAllBytes($dump)
+  }
   $gz = Compress-Bytes $raw
   $hash = Get-Sha256Hex $gz
   $b64 = [Convert]::ToBase64String($gz)

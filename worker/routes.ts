@@ -160,6 +160,8 @@ export const ROUTES: Route[] = [
   { method: 'POST', path: '/api/records', access: 'login', handler: saveRecord },
   { method: 'POST', path: '/api/ask', access: 'login', handler: ask },
   { method: 'POST', path: '/api/sync/upload', access: 'sync', handler: syncUpload },
+  // Sama, tapi dari halaman "Kirim Data ACOSYS" (Chrome di Lenovo) dengan sesi pemilik.
+  { method: 'POST', path: '/api/sync/owner-upload', access: 'login', handler: syncUpload },
 ]
 
 /**

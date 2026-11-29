@@ -1,0 +1,60 @@
+# Sinkron otomatis ACOSYS → D1. Agen di PC kasir tiap toko mengunggah ekspor
+# (baca-saja) ke /api/sync/upload sekitar 21.30 WIB; workflow ini mengolahnya.
+# Repo publik → log publik: skrip sengaja tidak mencetak data (lihat
+# scripts/sync_from_inbox.py). Butuh secret: CLOUDFLARE_API_TOKEN (izin D1 Edit
+# saja) dan CLOUDFLARE_ACCOUNT_ID.
+name: Sinkron ACOSYS
+
+on:
+  schedule:
+    - cron: '0 15 * * *' # 22.00 WIB
+    - cron: '0 0 * * *' # 07.00 WIB (PC kasir yang baru menyala pagi)
+  workflow_dispatch: {}
+
+concurrency:
+  group: acosys-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:5.5
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Sebelum secret diisi: lewati dengan peringatan (tanpa email gagal tiap malam).
+      - name: Cek secret
+        id: check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Sinkron belum aktif: isi secret CLOUDFLARE_API_TOKEN dan CLOUDFLARE_ACCOUNT_ID"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Olah unggahan → D1
+        if: steps.check.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Klien MySQL 5.5 yang sama dengan servernya (lewat Docker, jaringan host).
+          ACOSYS_MYSQL: docker run --rm -i --network host mysql:5.5 mysql -h 127.0.0.1 -uroot
+        run: python3 -I scripts/sync_from_inbox.py

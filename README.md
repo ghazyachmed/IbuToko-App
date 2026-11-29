@@ -50,11 +50,12 @@ npx wrangler d1 execute toko-santri --remote --file ~/Ghazy/ACOSYS-Data/snapshot
 
 | Sumber | Masuk ke | Cara |
 |---|---|---|
-| ACOSYS (Gading & Palur) | tabel `acosys_*` (diganti utuh) | salin folder database terbaru dari Lenovo → `scripts/sync_acosys.sh --gading <folder> --palur <folder>` |
+| ACOSYS (Gading & Palur) | tabel `acosys_*` (diganti per cabang) | **otomatis**: agen PC kasir tiap malam (setelah dipasang); **manual**: `scripts/sync_acosys.sh --gading <folder> --palur <folder>` |
 | Catatan Ibu dari WA, pembayaran, harga jual (tidak ada di ACOSYS) | tabel `app_record` | dicatat di app (Tanya & Catat / Sudah Bayar) setelah masuk; divalidasi Worker |
 
-Sinkron ACOSYS tidak pernah menghapus `app_record`. Rencana sinkron otomatis
-(tanpa Mac): `docs/sinkron-otomatis.md`.
+Sinkron ACOSYS tidak pernah menghapus `app_record`, dan hanya mengganti cabang yang
+dikirim. Sinkron otomatis tiap malam (agen PC kasir → `/api/sync/upload` → GitHub Actions
+→ D1): `docs/sinkron-otomatis.md`, pemasangan agen: `agent/windows/PASANG.md`.
 
 ### Pembatas Free Tier (`worker/limits.ts`, `wrangler.toml`)
 

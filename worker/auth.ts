@@ -24,6 +24,8 @@ export interface Env {
   APP_PASSWORD?: string
   /** Kunci link masuk sekali ketuk (/api/enter?k=…), tanpa sandi. */
   ACCESS_KEY?: string
+  /** Kunci agen PC kasir: hanya boleh mengunggah ke sync_inbox. */
+  SYNC_KEY?: string
   SESSION_SECRET?: string
 }
 
@@ -93,4 +95,21 @@ export async function hasSession(request: Request, env: Env) {
   if (version !== 'v2' || !exp || !kid || !sig || Number(exp) < Date.now()) return false
   if (!sameText(kid, await keyId(env))) return false
   return sameText(sig, await hmac(env.SESSION_SECRET!, `v2.${exp}.${kid}`))
+}
+
+export const syncKeySet = (env: Env) => Boolean(env.SYNC_KEY && env.SYNC_KEY.length >= 32)
+
+async function sha256Hex(text: string) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)))
+  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** Cocokkan "Authorization: Bearer <SYNC_KEY>" lewat hash (waktu tetap). */
+export async function syncKeyOk(request: Request, env: Env) {
+  if (!syncKeySet(env)) return false
+  const header = request.headers.get('Authorization') ?? ''
+  const given = header.startsWith('Bearer ') ? header.slice(7).trim().slice(0, 200) : ''
+  if (!given) return false
+  const [a, b] = await Promise.all([sha256Hex(`sync:${given}`), sha256Hex(`sync:${env.SYNC_KEY!}`)])
+  return sameText(a, b)
 }

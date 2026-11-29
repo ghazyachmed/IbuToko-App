@@ -4,7 +4,19 @@
  * asal permintaan → handler. Menambah rute = menambah satu baris.
  */
 import { askAi } from './ai'
-import { accessKeyOk, clearCookie, configured, type Env, hasSession, LINK_MAX_AGE, passwordOk, passwordSet, sessionCookie } from './auth'
+import {
+  accessKeyOk,
+  clearCookie,
+  configured,
+  type Env,
+  hasSession,
+  LINK_MAX_AGE,
+  passwordOk,
+  passwordSet,
+  sessionCookie,
+  syncKeyOk,
+  syncKeySet,
+} from './auth'
 import { buildDataText, buildRecordsText, TtlCache } from './data'
 import { json, rawJson, readJson, sameOrigin, slowDown } from './http'
 import { MAX_BODY_BYTES, overBudget, quotaReached, rateLimited, tooMany } from './limits'
@@ -13,7 +25,7 @@ import { type AppRepo, D1Repo } from './repo'
 
 export type Ctx = { request: Request; env: Env; repo: AppRepo; url: URL }
 type Handler = (ctx: Ctx) => Promise<Response>
-type Route = { method: 'GET' | 'POST'; path: string; access: 'public' | 'login' | 'owner'; handler: Handler }
+type Route = { method: 'GET' | 'POST'; path: string; access: 'public' | 'login' | 'owner' | 'sync'; handler: Handler }
 
 const dataCache = new TtlCache<string>(5 * 60 * 1000)
 const RECORD_LIMIT = 5_000
@@ -101,6 +113,39 @@ const saveRecord: Handler = async ({ request, env, repo }) => {
 
 const ask: Handler = async ({ request, env }) => askAi(request, env)
 
+/* ---------- sinkron otomatis: agen PC kasir → sync_inbox ---------- */
+
+const MAX_PART_BODY = 1_000_000
+const MAX_PART_DATA = 900_000
+const BATCH_ID = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/
+const SHA256 = /^[a-f0-9]{64}$/
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+const SYNC_BRANCHES = new Set(['Gading', 'Palur'])
+
+/** Simpan satu potongan apa adanya (tanpa diolah → hemat CPU). Diolah GitHub Actions. */
+const syncUpload: Handler = async ({ request, env, repo }) => {
+  const raw = await request.text()
+  if (raw.length > MAX_PART_BODY) return json({ error: 'too_large' }, 413)
+  let body: Record<string, unknown>
+  try {
+    body = JSON.parse(raw) as Record<string, unknown>
+  } catch {
+    return json({ error: 'bad_request' }, 400)
+  }
+  const { batch, branch, part, parts, sha256, data } = body
+  const valid =
+    typeof batch === 'string' && BATCH_ID.test(batch) &&
+    typeof branch === 'string' && SYNC_BRANCHES.has(branch) &&
+    Number.isInteger(parts) && (parts as number) >= 1 && (parts as number) <= 64 &&
+    Number.isInteger(part) && (part as number) >= 0 && (part as number) < (parts as number) &&
+    typeof sha256 === 'string' && SHA256.test(sha256) &&
+    typeof data === 'string' && data.length > 0 && data.length <= MAX_PART_DATA && BASE64.test(data)
+  if (!valid) return json({ error: 'invalid' }, 422)
+  if (await overBudget(env, 'sync')) return quotaReached()
+  await repo.saveInboxPart({ batch: batch as string, branch: branch as string, part: part as number, parts: parts as number, sha256: sha256 as string, data: data as string })
+  return json({ ok: true, batch, part }, 201)
+}
+
 /* ---------- tabel rute ---------- */
 
 export const ROUTES: Route[] = [
@@ -114,12 +159,15 @@ export const ROUTES: Route[] = [
   { method: 'GET', path: '/api/records', access: 'login', handler: listRecords },
   { method: 'POST', path: '/api/records', access: 'login', handler: saveRecord },
   { method: 'POST', path: '/api/ask', access: 'login', handler: ask },
+  { method: 'POST', path: '/api/sync/upload', access: 'sync', handler: syncUpload },
 ]
 
 /**
  * access: 'public' = tanpa login (batas laju umum);
  *         'owner'  = pintu masuk (batas laju ketat, belum perlu sesi);
- *         'login'  = butuh cookie sesi.
+ *         'login'  = butuh cookie sesi;
+ *         'sync'   = agen PC kasir, butuh Authorization: Bearer SYNC_KEY
+ *                    (kunci terpisah; hanya bisa mengunggah, tidak membaca data).
  */
 export async function dispatch(request: Request, env: Env, repo: AppRepo = new D1Repo(env.DB)): Promise<Response> {
   const url = new URL(request.url)
@@ -131,6 +179,14 @@ export async function dispatch(request: Request, env: Env, repo: AppRepo = new D
 
   if (await rateLimited(env, request, route.access === 'owner' ? 'login' : 'api')) return tooMany()
   if (route.method === 'POST' && !sameOrigin(request)) return json({ error: 'bad_origin' }, 403)
+  if (route.access === 'sync') {
+    if (!syncKeySet(env)) return json({ error: 'not_configured' }, 503)
+    if (!(await syncKeyOk(request, env))) {
+      await slowDown()
+      return json({ error: 'unauthorized' }, 401)
+    }
+    return route.handler({ request, env, repo, url })
+  }
   if (route.access !== 'public' && !configured(env))
     return route.path === '/api/enter' && route.method === 'GET' ? route.handler({ request, env, repo, url }) : json({ error: 'not_configured' }, 503)
   if (route.access === 'login' && !(await hasSession(request, env))) return json({ error: 'login_required' }, 401)

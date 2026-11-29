@@ -1,8 +1,9 @@
-import type { AppRepo, RecordKind, StoredRecord } from '../worker/repo'
+import type { AppRepo, InboxPart, RecordKind, StoredRecord } from '../worker/repo'
 
 /** Repo tiruan di memori: tidak menyentuh D1, untuk menguji validasi & handler. */
 export class FakeRepo implements AppRepo {
   saved: StoredRecord[] = []
+  inbox: InboxPart[] = []
   constructor(
     private readonly data: {
       invoices?: Record<string, { branch: string; total: number }>
@@ -32,6 +33,10 @@ export class FakeRepo implements AppRepo {
   }
   async ping() {
     return true
+  }
+  async saveInboxPart(part: InboxPart) {
+    this.inbox = this.inbox.filter((p) => !(p.batch === part.batch && p.part === part.part))
+    this.inbox.push(part)
   }
 }
 

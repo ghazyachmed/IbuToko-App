@@ -59,6 +59,14 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
 - `acosys_*` D1 tables are read-only copies replaced on each sync; new records
   from the app go to `app_record` (POST `/api/records`, validated in the
   Worker, incl. sell price ≥ latest buy price). Never write to ACOSYS production.
+- ACOSYS auto-sync: cashier-PC agents (`agent/windows/`, PowerShell 2.0, read-only
+  MySQL user, 7 tables only) upload gzip+base64 parts to `POST /api/sync/upload`
+  with `SYNC_KEY` (upload-only, separate from the owner link). GitHub Actions
+  (`.github/workflows/acosys-sync.yml`) runs `scripts/sync_from_inbox.py`, which
+  verifies SHA-256, rejects dumps with tables outside the allowlist, loads them
+  into MySQL 5.5, reuses `acosys_snapshot.py`/`acosys_to_d1.py`, and replaces
+  only the uploaded branch. Never let data move backwards (older batches are
+  marked superseded). The repo is public: Actions logs must not print data.
 - Stay inside the Cloudflare Free plan: keep `/api` behind the rate limits and
   daily budgets in `worker/limits.ts`, keep `/api/data` as raw-text assembly
   with the memory cache (10 ms CPU limit), and never route static files through

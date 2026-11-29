@@ -9,6 +9,8 @@ import type { D1, D1Result } from './auth'
 export type Row = Record<string, unknown>
 export type RecordKind = 'payment' | 'price' | 'sell_price'
 export type StoredRecord = { id: string; branch: string; kind: RecordKind; productKey: string | null; payload: Row; acosysRecorded: boolean }
+/** Satu potongan unggahan agen PC kasir (gzip → base64 → dipotong). */
+export type InboxPart = { batch: string; branch: string; part: number; parts: number; sha256: string; data: string }
 export type AcosysTables = { snapshot: Row[]; products: Row[]; invoices: Row[]; payments: Row[]; income: Row[]; accounts: Row[] }
 
 export interface AppRepo {
@@ -19,6 +21,7 @@ export interface AppRepo {
   listRecords(limit: number): Promise<Array<{ kind: RecordKind; payload_json: string }>>
   acosysTables(): Promise<AcosysTables>
   ping(): Promise<boolean>
+  saveInboxPart(part: InboxPart): Promise<void>
 }
 
 const rows = <T>(result: D1Result<T>) => result.results
@@ -82,6 +85,16 @@ export class D1Repo implements AppRepo {
     ])
     const r = (x: D1Result<unknown>) => x.results as Row[]
     return { snapshot: r(snapshot), products: r(products), invoices: r(invoices), payments: r(payments), income: r(income), accounts: r(accounts) }
+  }
+
+  /** Idempoten: unggah ulang potongan yang sama menimpa, bukan menggandakan. */
+  async saveInboxPart(part: InboxPart) {
+    await this.db
+      .prepare(
+        'INSERT OR REPLACE INTO sync_inbox (batch_id, branch, part, parts, sha256, data, processed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)',
+      )
+      .bind(part.batch, part.branch, part.part, part.parts, part.sha256, part.data)
+      .run()
   }
 
   async ping() {

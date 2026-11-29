@@ -1,16 +1,20 @@
-# Sinkron Otomatis ACOSYS → Cloud (rencana)
+# Sinkron Otomatis ACOSYS → Cloud
 
-Status 29 Nov 2026: **belum otomatis**. Data di D1 berasal dari salinan
-folder ACOSYS per 23/27 Okt 2026 yang dibawa manual (TeamViewer → Mac →
-`scripts/sync_acosys.sh`). Dokumen ini menjelaskan kenapa, dan rancangan
-terbaik agar data ACOSYS masuk ke cloud setiap malam **tanpa Mac menyala**.
+**Status 29 Nov 2026:** sisi cloud **sudah dibangun dan diuji ujung-ke-ujung**
+(lihat §5). Tinggal **memasang agen di 2 PC kasir** (Gading & Palur) dan
+mengisi 3 rahasia. Sampai itu selesai, data ACOSYS di app tetap salinan per
+23/27 Okt 2026.
 
-## 1. Kenapa belum bisa otomatis sekarang
+Transaksi harian dicatat di **PC kasir masing-masing toko** (bukan Lenovo), jadi
+tiap toko punya agen sendiri dan **diperbarui terpisah**: bila malam ini hanya
+Gading yang terkirim, data Palur tetap utuh.
+
+## 1. Kendala yang dipecahkan rancangan ini
 
 | Hambatan | Detail |
 |---|---|
-| Sumber data harian belum pasti | Database di Lenovo terakhir berubah 23–29 Okt 2026. Transaksi harian kemungkinan dicatat di PC kasir lain. Agen sinkron harus dipasang di PC yang benar-benar dipakai kasir. |
-| PC toko offline & tua | ACOSYS = MySQL 4.1 di Windows 7. Tidak boleh dibuka ke internet; hanya boleh **mengirim keluar**. |
+| Sumber data ada di 2 PC kasir | Transaksi harian dicatat di PC kasir tiap toko (dikonfirmasi pemilik); database di Lenovo hanya salinan (berubah terakhir 23–29 Okt 2026). Agen dipasang di kedua PC kasir. |
+| PC toko offline & tua | ACOSYS = MySQL 4.1 (di Lenovo: Windows 7; PC kasir dicek saat pemasangan). Tidak boleh dibuka ke internet; hanya boleh **mengirim keluar**. |
 | Perlu mengubah PC toko | Butuh user MySQL khusus-baca + tugas terjadwal. Ini perubahan sistem produksi → wajib izin pemilik. |
 | Batas CPU Worker gratis (10 ms) | Mengolah ±30 MB data mentah tidak bisa di Worker gratis; perlu tempat olah lain. |
 
@@ -55,17 +59,17 @@ flowchart LR
 
 Biaya: Rp 0. Tulis D1 ±3.000 baris/malam (batas 100.000/hari).
 
-## 3. Yang dibutuhkan dari pemilik
+## 3. Yang dibutuhkan untuk menyalakan
 
-| # | Kebutuhan | Kenapa |
+| # | Langkah | Siapa |
 |---|---|---|
-| 1 | Konfirmasi **PC mana** yang dipakai kasir mencatat penjualan harian (Gading & Palur) | Agen harus dipasang di PC yang datanya hidup |
-| 2 | **Izin** membuat user MySQL khusus-baca + tugas terjadwal di PC itu | Perubahan sistem produksi |
-| 3 | Satu **API token Cloudflare** (izin: D1 Edit saja) disimpan sebagai secret GitHub `CLOUDFLARE_API_TOKEN` | Agar GitHub Actions boleh menulis ke D1 |
+| 1 | Akses TeamViewer ke **PC kasir Gading** dan **PC kasir Palur** (saat toko tutup) | Pemilik |
+| 2 | **Izin** membuat user MySQL khusus-baca `sync_ro` + tugas terjadwal di kedua PC ([agent/windows/PASANG.md](../agent/windows/PASANG.md)); sandi admin MySQL diketik pemilik sendiri | Pemilik |
+| 3 | `SYNC_KEY` (kunci agen, hanya-unggah): `openssl rand -base64 36 \| npx wrangler secret put SYNC_KEY --name ibutoko-app`, lalu dimasukkan ke agen lewat `setup-secrets.ps1` | Pemilik / dengan izin |
+| 4 | API token Cloudflare (izin **D1 Edit** saja) → secret GitHub `CLOUDFLARE_API_TOKEN`; ID akun → `CLOUDFLARE_ACCOUNT_ID` | Pemilik (dashboard Cloudflare + GitHub) |
 
-Setelah ketiganya ada, langkah teknis (endpoint unggah, workflow GitHub,
-skrip Windows, tes) dikerjakan dan diuji dulu dengan salinan, bukan data
-produksi.
+Sebelum langkah 4 selesai, workflow terjadwal hanya memberi peringatan (tanpa
+email gagal tiap malam).
 
 ## 4. Alternatif yang ditolak
 
@@ -75,3 +79,22 @@ produksi.
 | Google Drive desktop di PC toko | Tidak mendukung Windows 7 lagi |
 | Jadwal di Mac | Bergantung Mac menyala; bukan cloud |
 | Olah data di Worker | Batas CPU 10 ms (Free) tidak cukup untuk ±30 MB |
+
+## 5. Yang sudah dibangun dan bukti uji
+
+| Bagian | Berkas | Bukti |
+|---|---|---|
+| Tabel inbox | `migrations/0004_sync_inbox.sql` | Sudah di D1 produksi (kosong) |
+| Endpoint unggah | `POST /api/sync/upload` (`worker/routes.ts`) | 12 tes: kunci salah/kunci pemilik → 401, cabang palsu, `../../etc`, bukan base64 → 422, kebesaran → 413, situs lain → 403. Tanpa `SYNC_KEY` → 503 |
+| Agen PC kasir | `agent/windows/` (PowerShell 2.0) | Dijalankan sungguhan (PowerShell 7 di Docker): dump 13,9 MB → gzip 1,5 MB → 3 potongan terkirim; kunci salah berhenti tanpa mengulang. Tes statis menjaga kompatibilitas Windows 7 |
+| Pengolah | `scripts/sync_from_inbox.py` | Lokal: Gading dikosongkan → sinkron → 738 barang, **identik 100%** dengan acuan; Palur tetap utuh |
+| Keamanan pengolah | idem | Checksum rusak dan dump berisi tabel `pengguna` **ditolak**, data lama utuh, tidak diulang tiap malam |
+| Data tidak mundur | idem | Dua unggahan (lama lalu baru): yang baru dipakai, yang lama ditandai terlewati |
+| Jadwal | `.github/workflows/acosys-sync.yml` | 22.00 + 07.00 WIB; MySQL 5.5 sama dengan uji lokal; log tanpa data (repo publik) |
+
+Belum teruji: agen di **Windows 7 sungguhan** (PowerShell 2.0 / .NET 3.5,
+terutama TLS 1.2 ke Cloudflare). `PASANG.md` langkah 1 dan 5 memeriksanya
+dengan `-DryRun` sebelum mengirim.
+
+Catatan: GitHub menonaktifkan jadwal workflow di repo publik setelah 60 hari
+tanpa aktivitas; push apa pun ke repo menyalakannya lagi.

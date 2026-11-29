@@ -11,11 +11,16 @@ Tabel yang sengaja TIDAK dibaca: pengguna, wewenang, maswewenang (kata sandi &
 hak akses), customer (data pribadi), tmp* , kolom PICTURE.
 
 Pakai:  python3 -I scripts/acosys_snapshot.py [--out PATH] [--window-days 365]
+        [--branches Gading,Palur] [--db Gading=nama_db] [--source Gading=label]
+
+MySQL yang dibaca: env ACOSYS_MYSQL (mis. "mysql -h 127.0.0.1 -uroot" di
+GitHub Actions); bila kosong, container Docker lokal `acosys-restore`.
 """
 import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -29,10 +34,16 @@ BRANCHES = {
 }
 
 
+def mysql_cmd():
+    """Perintah klien MySQL: env ACOSYS_MYSQL, atau Docker lokal (default)."""
+    custom = os.environ.get("ACOSYS_MYSQL")
+    return shlex.split(custom) if custom else ["docker", "exec", CONTAINER, "mysql"]
+
+
 def query(db, sql):
-    """Jalankan query di container dan kembalikan list of dict."""
+    """Jalankan query (baca saja) dan kembalikan list of dict."""
     out = subprocess.run(
-        ["docker", "exec", CONTAINER, "mysql", "--batch", "--default-character-set=latin1", db, "-e", sql],
+        [*mysql_cmd(), "--batch", "--default-character-set=latin1", db, "-e", sql],
         check=True, capture_output=True,
     ).stdout.decode("latin-1")
     lines = out.rstrip("\n").split("\n")
@@ -207,12 +218,27 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.expanduser("~/Ghazy/ACOSYS-Data/snapshot/acosys-snapshot.json"))
     ap.add_argument("--window-days", type=int, default=365)
+    ap.add_argument("--branches", default="Gading,Palur", help="cabang yang diekspor, dipisah koma")
+    ap.add_argument("--db", action="append", default=[], help="Cabang=nama_database (ganti default)")
+    ap.add_argument("--source", action="append", default=[], help="Cabang=label sumber data")
     args = ap.parse_args()
+
+    wanted = [b.strip() for b in args.branches.split(",") if b.strip()]
+    unknown = [b for b in wanted if b not in BRANCHES]
+    if unknown or not wanted:
+        raise SystemExit(f"Cabang tidak dikenal: {unknown or '(kosong)'}")
+    for flag, key in ((args.db, "db"), (args.source, "source")):
+        for item in flag:
+            name, _, value = item.partition("=")
+            if name not in BRANCHES or not value:
+                raise SystemExit(f"Format salah: {item!r} (contoh Gading=nilai)")
+            BRANCHES[name][key] = value
 
     snap = {"meta": {"source": "acosys", "exportedAt": datetime.now().isoformat(timespec="seconds"),
                      "windowDays": args.window_days, "branches": {}},
             "invoices": [], "payments": [], "income": [], "accounts": [], "products": []}
-    for branch, cfg in BRANCHES.items():
+    for branch in wanted:
+        cfg = BRANCHES[branch]
         meta, products, invoices, payments, income, account = export_branch(branch, cfg, args.window_days)
         snap["meta"]["branches"][branch] = meta
         snap["products"] += products

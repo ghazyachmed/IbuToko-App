@@ -2,7 +2,7 @@
 """
 Ubah snapshot ACOSYS (JSON dari acosys_snapshot.py) menjadi file SQL untuk D1.
 
-Tabel acosys_* dikosongkan lalu diisi ulang (salinan read-only). Tabel app_*
+Tabel acosys_* untuk cabang di snapshot dikosongkan lalu diisi ulang. Tabel app_*
 (catatan baru dari aplikasi) tidak disentuh. File SQL ditulis di luar repo
 karena berisi data asli.
 
@@ -42,10 +42,15 @@ def main():
     meta = snap["meta"]
     assert meta.get("source") == "acosys", "bukan snapshot ACOSYS"
 
+    # Ganti HANYA cabang yang ada di snapshot ini (sinkron per toko: bila malam
+    # ini hanya Gading yang terkirim, data Palur tetap utuh). app_record tidak disentuh.
+    branches = list(meta["branches"].keys())
+    assert branches and all(b in ("Gading", "Palur") for b in branches), f"cabang tidak sah: {branches}"
+    in_list = ", ".join(q(b) for b in branches)
     out = []
     for table in ("acosys_snapshot", "acosys_product", "acosys_invoice", "acosys_payment",
                   "acosys_income", "acosys_account"):
-        out.append(f"DELETE FROM {table};")
+        out.append(f"DELETE FROM {table} WHERE branch IN ({in_list});")
 
     for branch, m in meta["branches"].items():
         out.append(

@@ -346,6 +346,7 @@ Status: ✅ ada di v1 (simulasi) · 🟡 sebagian · 🔜 belum (Fase 2+)
 | 29 Nov 2026 | Catatan baru (WA Ibu, pembayaran, harga jual) disimpan di D1 `app_record` saat pemilik masuk; ACOSYS disinkron ulang dengan `scripts/sync_acosys.sh`. Pembatas Free Tier: rate limit per IP + kuota harian `api_usage` |
 | 29 Nov 2026 | Tanya & Catat: pertanyaan balik memakai kata Ibu + pilihan merk; riwayat harga dalam kalimat; AI (Workers AI, gratis) hanya menerjemahkan kalimat bebas bila aturan tidak paham — tanpa data keuangan, angka tetap dari data |
 | 29 Nov 2026 | Masuk pemilik tanpa sandi: link rahasia sekali ketuk dari WA (1 tahun, bisa diganti/dicabut). Situs noindex. Sandi tetap opsional |
+| 29 Nov 2026 | Transaksi harian ada di PC kasir tiap toko → sinkron otomatis per toko: agen Windows (baca-saja) → Worker inbox → GitHub Actions → D1, tiap malam. Sisi cloud selesai & teruji; menunggu pemasangan di 2 PC kasir |
 
 ---
 

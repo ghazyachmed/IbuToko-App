@@ -9,6 +9,7 @@ import {
   composeData,
   entryBasePrice,
   getCloudSession,
+  askAiIntent,
   isCloudMode,
   onSyncError,
   type LocalRecords,
@@ -18,6 +19,7 @@ import {
 import {
   type Answer,
   answerQuestion,
+  canonicalQuestion,
   type Card,
   type PendingAction,
   priceAnalysis,
@@ -1672,6 +1674,8 @@ function AskData() {
   const cacheData = useRef<unknown[]>([])
   /** Pertanyaan balik yang sedang menunggu jawaban Ibu ("yang mana?"). */
   const pending = useRef<Answer['clarify'] | null>(null)
+  /** Hasil terjemahan AI per kalimat (hemat kuota). */
+  const aiCache = useRef(new Map<string, string | null>())
 
   function cachedAnswer(text: string, pick?: string) {
     const deps = [invoices, payments, customerIncome, balances, products]
@@ -1712,17 +1716,66 @@ function AskData() {
     if (!text) return
     const option = chosen ?? resolvePick(text)
     const original = option && pending.current ? pending.current.question : null
-    const answer = original ? cachedAnswer(original, option!.id) : cachedAnswer(text)
+    // "refine:fox" = Ibu memilih merk/jenis → persempit pertanyaan awal.
+    let answer = !original
+      ? cachedAnswer(text)
+      : option!.id.startsWith('refine:')
+        ? cachedAnswer(`${original} ${option!.id.slice(7)}`)
+        : cachedAnswer(original, option!.id)
+    // Jawaban Ibu lebih lengkap dari pilihan ("Fox Biru 1 kg"): gabungkan dengan
+    // pertanyaan awal agar maksudnya (mis. "bulan lalu") tidak hilang.
+    if (!option && pending.current) {
+      const merged = cachedAnswer(`${pending.current.question} ${text}`)
+      const narrower =
+        merged.understood !== false &&
+        (!merged.clarify || merged.clarify.options.length < pending.current.options.length)
+      if (narrower) answer = merged
+    }
     pending.current = answer.clarify ?? null
+    // Urutan: aturan → cache → AI. AI hanya dipakai bila aturan tidak paham,
+    // dan hanya menerjemahkan kalimat; angka tetap dihitung dari data.
+    const useAi = answer.understood === false && isCloudMode()
+    const botId = nextId.current + 1
     setChat((items) => [
       ...items.map((item) =>
         item.role === 'bot' && item.answer.action && !item.state ? { ...item, state: 'cancelled' as const } : item,
       ),
       { id: nextId.current++, role: 'user', text },
-      { id: nextId.current++, role: 'bot', answer },
+      {
+        id: nextId.current++,
+        role: 'bot',
+        answer: useAi ? { branch: answer.branch, lines: ['Sebentar, Bu…'], sources: [] } : answer,
+      },
     ])
     setInput('')
     setAcosys(false)
+    if (useAi) void askWithAi(text, botId, answer)
+  }
+
+  /** Teks percakapan terakhir untuk AI (tanpa angka kartu/data keuangan). */
+  function chatContext() {
+    return chat.slice(-6).map((item) =>
+      item.role === 'user'
+        ? { role: 'user' as const, text: item.text }
+        : {
+            role: 'bot' as const,
+            text: [...item.answer.lines, ...(item.answer.clarify?.options.map((option) => option.label) ?? [])].join(' / '),
+          },
+    )
+  }
+
+  async function askWithAi(text: string, botId: number, fallback: Answer) {
+    const key = `${branch}|${text.toLowerCase()}|${pending.current?.question ?? ''}`
+    let canonical = aiCache.current.get(key)
+    if (canonical === undefined) {
+      const intent = await askAiIntent(text, chatContext())
+      canonical = intent ? canonicalQuestion(intent, text) : null
+      aiCache.current.set(key, canonical)
+    }
+    const better = canonical ? cachedAnswer(canonical) : null
+    const final = better && better.understood !== false ? better : fallback
+    pending.current = final.clarify ?? null
+    setChat((items) => items.map((item) => (item.id === botId && item.role === 'bot' ? { ...item, answer: final } : item)))
   }
 
   function decide(id: number, save: boolean) {

@@ -25,8 +25,8 @@ pnpm preview
 
 ## Deploy (Cloudflare Worker `ibutoko-app`)
 
-Deploy manual dari Mac (Worker ini belum terhubung ke Workers Builds):
-`pnpm run build && npx wrangler deploy` sesuai `wrangler.toml`:
+Push ke `main` → Workers Builds menjalankan `npx wrangler deploy`; `[build] command`
+di `wrangler.toml` membangun PWA dulu (`npm run build`). Dari Mac juga bisa: `npx wrangler deploy`.
 
 - `dist/` dilayani sebagai Workers Assets (mode SPA, `public/_headers` berlaku).
 - Hanya `/api/*` yang menjalankan `worker/index.ts` (login + data dari D1).
@@ -62,10 +62,19 @@ Sinkron ACOSYS tidak pernah menghapus `app_record`.
 | D1 5 juta baris dibaca/hari | Muat data penuh maks 1.200/hari (±3.000 baris/muat), daftar catatan maks 3.000/hari |
 | D1 100.000 baris ditulis/hari | Catatan baru maks 2.000/hari, body maks 8 KB; sinkron ACOSYS ±3.000 baris |
 | D1 5 GB | Data sekarang ±4 MB |
+| Workers AI 10.000 neuron/hari | AI hanya dipanggil bila aturan tidak paham; maks 250 terjemahan/hari (±30–40 neuron) |
 
 Kuota harian dihitung di tabel `api_usage` dan reset 00:00 UTC (07.00 WIB). Bila
 habis, API menjawab 429 dengan pesan singkat. Paket gratis tidak pernah ditagih:
 bila batas Cloudflare terlewati, permintaan ditolak, bukan dibebankan biaya.
+
+### Tanya & Catat + AI
+
+Urutan menjawab: **aturan → cache → AI**. Bila aturan tidak paham kalimatnya,
+app mengirim *hanya teks percakapan* ke `/api/ask` (Workers AI, Llama 3.3 70B).
+AI mengisi formulir (maksud, barang, supplier, harga, satuan, periode) lalu app
+mengubahnya menjadi kalimat baku untuk aturan. Angka selalu dihitung dari data;
+pencatatan tetap lewat kartu konfirmasi + tombol Simpan dan validasi Worker.
 
 ### Login pemilik
 

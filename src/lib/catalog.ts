@@ -27,7 +27,11 @@ export const normalizeName = (value: string) => value.toLowerCase().replace(/\s+
 
 /** Sinonim sehari-hari: "spon ati" = "busa ati". */
 export const applySynonyms = (value: string) =>
-  value.toLowerCase().replace(/\bspons?\s*ati\b/g, 'busa ati')
+  value
+    .toLowerCase()
+    .replace(/\bspons?\s*ati\b/g, 'busa ati')
+    .replace(/(\d)\s*(kilo|kilogram)\b/g, '$1 kg')
+    .replace(/(\d)\s*(meter|mtr)\b/g, '$1 m')
 
 /**
  * Pecah teks menjadi token pencarian (huruf kecil, tanpa tanda baca).
@@ -38,6 +42,8 @@ export const applySynonyms = (value: string) =>
 export const searchTokens = (value: string) =>
   applySynonyms(value)
     .replace(/(\d)x(?=\d)/g, '$1 x ')
+    // "kw-3" = "kw 3" (nama ACOSYS sering pakai tanda hubung).
+    .replace(/([a-z])-(?=\d)|(\d)-(?=[a-z])/g, '$1$2 ')
     .replace(/(\d)(mm|cm|m|kg|gr|g|ml|y|lbr|pcs)\b/g, '$1 $2')
     .replace(/[^a-z0-9/.,\s-]/g, ' ')
     .replace(/[,]/g, ' ')
@@ -52,11 +58,17 @@ export const searchTokens = (value: string) =>
 export function matchesQuery(name: string, query: string | string[]) {
   const queryTokens = Array.isArray(query) ? query : searchTokens(query)
   if (!queryTokens.length) return true
-  const nameTokens = searchTokens(name.replace(/\//g, ' / '))
+  // Pisahkan "A/B", tapi pecahan angka seperti "1/2" tetap utuh.
+  const nameTokens = searchTokens(name.replace(/(?<!\d)\/|\/(?!\d)/g, ' / '))
   const joined = normalizeName(name)
+  // Angka harus utuh: "1" tidak cocok dengan "1/2" atau "15".
+  const fits = (word: string, token: string) =>
+    /^\d+$/.test(token)
+      ? word === token || (word.startsWith(token) && /^[a-z]/.test(word.slice(token.length)))
+      : word.startsWith(token)
   return queryTokens.every(
     (token) =>
-      nameTokens.some((word) => word.startsWith(token)) ||
+      nameTokens.some((word) => fits(word, token)) ||
       (token.includes('/') && joined.includes(token)),
   )
 }

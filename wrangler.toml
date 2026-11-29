@@ -4,6 +4,10 @@ name = "ibutoko-app"
 main = "worker/index.ts"
 compatibility_date = "2026-11-19"
 
+# Workers Builds only runs `npx wrangler deploy`; build the PWA first.
+[build]
+command = "npm run build"
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
@@ -15,6 +19,10 @@ binding = "DB"
 database_name = "toko-santri"
 database_id = "64389db1-b763-4bb3-90ea-7713ca05ec5e"
 migrations_dir = "migrations"
+
+# Workers AI: hanya menerjemahkan kalimat bebas Ibu (tanpa data keuangan). Kuota: worker/limits.ts.
+[ai]
+binding = "AI"
 
 # Rate limit per IP per lokasi (gratis, tidak memakai D1). Kuota harian ada di worker/limits.ts.
 [[ratelimits]]

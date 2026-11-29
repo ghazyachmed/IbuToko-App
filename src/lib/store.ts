@@ -320,3 +320,20 @@ export function composeData(local: LocalRecords): TokoData {
     products: data.products.map((product) => mergeProduct(product, local)),
   }
 }
+
+/** Minta AI menerjemahkan kalimat bebas (hanya teks percakapan yang dikirim). */
+export async function askAiIntent(question: string, context: Array<{ role: 'user' | 'bot'; text: string }>) {
+  if (!cloudMode) return null
+  try {
+    const response = await fetch('/api/ask', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, context }),
+    })
+    if (!response.ok) return null
+    return (await response.json()) as import('./tanya-data').AiIntent
+  } catch {
+    return null
+  }
+}

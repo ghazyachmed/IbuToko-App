@@ -14,6 +14,7 @@ export type D1 = { prepare(sql: string): D1Stmt; batch(stmts: D1Stmt[]): Promise
 export interface Env {
   DB: D1
   ASSETS: { fetch(request: Request): Promise<Response> }
+  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> }
   LOGIN_LIMIT?: RateLimiter
   API_LIMIT?: RateLimiter
   APP_PASSWORD?: string

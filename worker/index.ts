@@ -9,6 +9,7 @@
  * - Pembatas Free Tier: limits.ts.
  */
 import { clearCookie, configured, type Env, hasSession, json, passwordOk, sessionCookie } from './auth'
+import { askAi } from './ai'
 import { MAX_BODY_BYTES, overBudget, quotaReached, rateLimited, tooMany } from './limits'
 
 type Row = Record<string, unknown>
@@ -227,6 +228,7 @@ async function api(request: Request, env: Env, path: string) {
   }
   if (path === '/api/records' && method === 'GET') return listRecords(env)
   if (path === '/api/records' && method === 'POST') return saveRecord(request, env)
+  if (path === '/api/ask' && method === 'POST') return askAi(request, env)
   return json({ error: 'not_found' }, 404)
 }
 

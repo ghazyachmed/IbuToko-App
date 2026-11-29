@@ -2,7 +2,7 @@
 
 Mobile-first PWA for the Gading and Palur shops. React 19 + Vite 8 + TypeScript,
 Tailwind CSS v4 (via `@tailwindcss/vite`) plus the hand-written styles in
-`src/styles/styles.css`. Cloudflare Worker `ibutoko-app` (static assets + `/api` + D1), deployed with `npx wrangler deploy`.
+`src/styles/styles.css`. Cloudflare Worker `ibutoko-app` (static assets + `/api` + D1 + Workers AI), deployed by Workers Builds from `main`.
 
 **Read `docs/PRD.md` first** for the product requirements, the owner's glossary
 and workflow, business rules, and the Phase 2 plan (database, login, AI chatbot,
@@ -41,7 +41,7 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
 - Visitors who are not logged in see only simulated data (`simulated: true`),
   clearly labelled. The owner logs in at `/masuk`; then the app loads ACOSYS
   data from Cloudflare D1 via `/api/data` (Worker in `worker/`, config in
-  `wrangler.toml`, deployed with `pnpm run build && npx wrangler deploy`). Every `/api` data
+  `wrangler.toml`, deployed by Workers Builds on push to `main`; `[build]` runs `npm run build`). Every `/api` data
   route requires the signed session cookie; responses are `no-store`. Never
   store real data on the device or in the service worker cache.
 - `acosys_*` D1 tables are read-only copies replaced on each sync; new records
@@ -76,9 +76,13 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
   keep body text ≥ 1rem and small notes ≥ 0.875rem (the owner reads on a phone).
 - Tanya & Catat answers are short intro lines + `cards` (title + label/value
   rows) + small `notes`. No long sentences packed with numbers.
-- Tanya & Catat is rule-based and runs on the device (no LLM, no database call).
-  Answers are cached per question + day + data version in `AskData`. If a
-  server/LLM is ever added, keep the order: rules → cache → server.
+- Tanya & Catat order: rules (on device) → cache → AI. Only when the rules
+  return `understood: false` (cloud mode) does the app call `/api/ask`
+  (`worker/ai.ts`, Workers AI). The AI only fills a form (intent, item,
+  supplier, price, unit, period); `canonicalQuestion()` turns it into a rule
+  query, so numbers always come from data. Send only chat text to the AI, never
+  financial data, and keep it inside the `ai` daily budget. Clarifying
+  questions use the owner's own words ("Lem yang mana?") and brand groups.
 - Layout must fit every size: phone portrait (Home = one screen), phone
   landscape (Kitty left, menu right), tablet portrait (2×2 menu), desktop
   (3 cards in a row, full-width pink header).

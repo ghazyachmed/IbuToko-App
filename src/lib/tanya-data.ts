@@ -63,15 +63,45 @@ export type Answer = {
    * ke pertanyaan awal dengan barang yang dipilih.
    */
   clarify?: { question: string; options: Array<{ id: string; label: string }> }
+  /** false = aturan tidak paham kalimatnya → app boleh minta bantuan AI. */
+  understood?: boolean
 }
 
-/** Buat pertanyaan balik "yang mana" dengan pilihan barang. */
-function askWhich(question: string, branch: Branch, matches: ProductView[], word = 'Barang'): Answer {
-  const options = matches.slice(0, 6).map((product) => ({ id: product.id, label: product.name }))
+/**
+ * Pertanyaan balik "yang mana", memakai kata Ibu sendiri ("Lem yang mana?").
+ * Bila pilihannya banyak, tawarkan merk/jenis dulu (kata setelah kata Ibu),
+ * baru ukurannya. Pilihan "refine:<kata>" mempersempit pertanyaan awal.
+ */
+function askWhich(question: string, branch: Branch, matches: ProductView[], words: string[] = []): Answer {
+  const said = words.filter((word) => word.length > 1)
+  const label = said.length ? said.map((word) => word[0].toUpperCase() + word.slice(1)).join(' ') : 'Barang'
+  if (matches.length > 6) {
+    const groups = new Map<string, number>()
+    for (const product of matches) {
+      const next = searchTokens(product.name).find((token) => !said.includes(token) && token.length > 1 && !/^\d/.test(token))
+      if (next) groups.set(next, (groups.get(next) ?? 0) + 1)
+    }
+    if (groups.size >= 2 && groups.size <= 12) {
+      const options = [...groups.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([token, count]) => ({
+          id: `refine:${token}`,
+          label: `${token[0].toUpperCase()}${token.slice(1)}${count > 1 ? ` (${count})` : ''}`,
+        }))
+      return {
+        branch,
+        tone: 'warning',
+        lines: [`${label} yang mana, Bu? Merk/jenisnya apa?`],
+        sources: [],
+        clarify: { question, options },
+      }
+    }
+  }
+  const options = matches.slice(0, 8).map((product) => ({ id: product.id, label: product.name }))
   return {
     branch,
     tone: 'warning',
-    lines: [`${word} yang mana, Bu?`],
+    lines: [`${label} yang mana, Bu?`],
     notes: matches.length > options.length ? [`Ada ${matches.length - options.length} lagi. Sebut merk/ukurannya.`] : [],
     sources: [],
     clarify: { question, options },
@@ -218,7 +248,7 @@ function stripSuppliers(text: string, found: Array<{ alias: string }>) {
 
 type Money = { value: number; raw: string; shipping: boolean }
 
-function parseMoney(text: string): Money[] {
+export function parseMoney(text: string): Money[] {
   const lower = text.toLowerCase()
   const pattern = /(rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(rb|ribu|k|jt|juta)?\b/g
   const result: Money[] = []
@@ -405,8 +435,9 @@ function inputAnswer(question: string, branch: Branch, data: TokoData, money: Mo
       tone: 'warning',
       lines: ['Barangnya belum ketemu.', 'Tulis nama seperti di nota, misal "Busa Ati 9 mm Hitam".'],
       sources: [],
+      understood: false,
     }
-  if (matches.length > 1) return askWhich(question, branch, matches)
+  if (matches.length > 1) return askWhich(question, branch, matches, tokens)
   const product = matches[0]
   const unit = unitPhrase ? unitFromWord(unitPhrase.word, product) : null
   if (unitPhrase && (!unit || (unit !== product.baseUnit && unit !== product.purchaseUnit)))
@@ -511,7 +542,7 @@ function inputAnswer(question: string, branch: Branch, data: TokoData, money: Mo
 
 /* ---------- pertanyaan tentang barang ---------- */
 
-function productAnswer(question: string, branch: Branch, matches: ProductView[], supplier?: string): Answer {
+function productAnswer(question: string, branch: Branch, matches: ProductView[], supplier?: string, words: string[] = []): Answer {
   const q = question.toLowerCase()
   const list = matches.slice(0, 5)
   const cards: Card[] = []
@@ -642,7 +673,7 @@ function productAnswer(question: string, branch: Branch, matches: ProductView[],
   }
 
   if (/bulan lalu|sejak|berubah|riwayat|dulu|sebelum|lama/.test(q)) {
-    if (matches.length > 1) return askWhich(question, branch, matches)
+    if (matches.length > 1) return askWhich(question, branch, matches, words)
     const product = matches[0]
     const story = priceStory(product, referenceDate(branch))
     if (!story) return { branch, lines: [`${product.name}: belum ada catatan harga beli.`], sources: [] }
@@ -842,7 +873,7 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
       ? products.filter((product) => matchesQuery(product.name, tokens))
       : []
   const matches = narrowBySupplier(found, suppliers[0]?.name)
-  if (matches.length) return productAnswer(question, branch, matches, suppliers[0]?.name)
+  if (matches.length) return productAnswer(question, branch, matches, suppliers[0]?.name, tokens)
   if (suppliers.length && !tokens.length) return supplierAnswer(question, branch, data, suppliers[0].name)
 
   if (/\buang\b|saldo|\bkas\b|cashflow|cash flow|\bduit\b/.test(q)) {
@@ -1007,5 +1038,62 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
       ? [`"${tokens.join(' ')}" belum ketemu.`, 'Coba tulis nama barang seperti di nota.']
       : ['Maaf, belum paham.', 'Coba tekan salah satu contoh di atas.'],
     sources: [],
+    understood: false,
+  }
+}
+
+/* ---------- hasil AI → kalimat baku ---------- */
+
+/** Formulir dari /api/ask (AI hanya mengisi ini; angka tetap dihitung di app). */
+export type AiIntent = {
+  intent: string
+  barang: string | null
+  supplier: string | null
+  harga: number | null
+  satuan: string | null
+  ongkir: number | null
+  periode: 'bulan_lalu' | 'riwayat' | null
+  cabang: Branch | null
+}
+
+/**
+ * Ubah formulir AI menjadi kalimat yang dipahami mesin aturan. Harga diambil
+ * dari kalimat asli Ibu bila ada (parser lokal lebih bisa dipercaya).
+ */
+export function canonicalQuestion(ai: AiIntent, original: string): string | null {
+  const money = parseMoney(original)
+  const price = money.find((item) => !item.shipping)?.value ?? ai.harga
+  const shipping = money.find((item) => item.shipping)?.value ?? ai.ongkir
+  const unit = ai.satuan?.toLowerCase().replace(/^(se|per\s*)/, '').trim() || null
+  const item = ai.barang?.trim() || ''
+  const from = ai.supplier ? ` dari ${ai.supplier}` : ''
+  const branch = ai.cabang ? ` ${ai.cabang}` : ''
+  const rupiahText = (value: number) => `Rp ${Math.round(value).toLocaleString('id-ID')}`
+  switch (ai.intent) {
+    case 'harga_riwayat':
+      return item ? `Harga ${item}${from} ${ai.periode === 'bulan_lalu' ? 'bulan lalu' : 'riwayat'}${branch}` : null
+    case 'harga':
+      return item ? `${item}${branch}` : null
+    case 'stok':
+      return item ? `Stok ${item}${branch}` : null
+    case 'termurah':
+      return item ? `${item} paling murah dari mana${branch}` : null
+    case 'catat_harga_beli':
+      if (!item || !price) return null
+      return `Catat harga ${item}${from} ${rupiahText(price)}${unit ? ` per ${unit}` : ''}${shipping ? ` ongkir ${rupiahText(shipping)}` : ''}${branch}`
+    case 'ubah_harga_jual':
+      return item && price ? `Ubah harga jual ${item} jadi ${rupiahText(price)}${unit ? ` per ${unit}` : ''}${branch}` : null
+    case 'hampir_habis':
+      return `Apa yang hampir habis?${branch}`
+    case 'laris':
+      return `Barang apa yang laris?${branch}`
+    case 'uang':
+      return `Uang ada berapa?${branch}`
+    case 'pemasukan':
+      return `Pemasukan hari ini${branch}`
+    case 'barang_datang':
+      return ai.supplier ? `Barang ${ai.supplier} datang kapan?${branch}` : null
+    default:
+      return null
   }
 }

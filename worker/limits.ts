@@ -5,6 +5,7 @@ import { type Env, json } from './auth'
  *   Workers 100.000 request/hari, 10 ms CPU/request
  *   D1 5 juta baris dibaca/hari, 100.000 baris ditulis/hari, 5 GB
  * Satu muat data penuh membaca ±3.000 baris, jadi 1.200 muat/hari ≈ 3,6 juta baris.
+ * Workers AI 10.000 neuron/hari (AI hanya dipanggil bila aturan tidak paham).
  * File statis (dist/) gratis dan tidak lewat Worker.
  */
 export const DAILY_BUDGET = {
@@ -12,6 +13,8 @@ export const DAILY_BUDGET = {
   records_read: 3_000, // daftar catatan app
   records_write: 2_000, // catatan baru (WA, bayar, harga)
   login: 300, // percobaan masuk
+  // Workers AI gratis 10.000 neuron/hari; 1 terjemahan ±30–40 neuron (Llama 3.3 70B).
+  ai: 250,
 } as const
 export type BudgetKind = keyof typeof DAILY_BUDGET
 

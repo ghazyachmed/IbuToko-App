@@ -58,8 +58,33 @@ function acosysLocalSnapshot(): Plugin {
   }
 }
 
+/**
+ * Preload font judul & teks utama (Fredoka 600, Nunito 400, huruf Latin) agar
+ * tidak menunggu CSS selesai diunduh. Memperpendek rantai HTML → CSS → font
+ * yang menahan LCP (judul "Pilih Toko").
+ */
+function preloadCriticalFonts(): Plugin {
+  const wanted = [/fredoka-latin-600-normal-[\w-]+\.woff2$/, /nunito-latin-400-normal-[\w-]+\.woff2$/]
+  return {
+    name: 'preload-critical-fonts',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const files = Object.keys(ctx.bundle ?? {}).filter((file) => wanted.some((re) => re.test(file)))
+        const tags = files.map((file) => ({
+          tag: 'link',
+          attrs: { rel: 'preload', href: `/${file}`, as: 'font', type: 'font/woff2', crossorigin: '' },
+          injectTo: 'head' as const,
+        }))
+        return { html, tags }
+      },
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), stampServiceWorker(), acosysLocalSnapshot()],
+  plugins: [react(), tailwindcss(), stampServiceWorker(), acosysLocalSnapshot(), preloadCriticalFonts()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

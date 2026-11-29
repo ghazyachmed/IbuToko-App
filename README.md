@@ -82,7 +82,9 @@ pencatatan tetap lewat kartu konfirmasi + tombol Simpan dan validasi Worker.
 disimpan sebagai secret `ACCESS_KEY`) dan menulisnya ke
 `~/Ghazy/ACOSYS-Data/LINK_MASUK_IBU.txt`. Ibu cukup mengetuk link itu sekali di
 HP → masuk 1 tahun. Menjalankan skrip lagi = link baru; link lama dan semua
-HP yang masuk dengan link lama otomatis keluar. Situs juga `noindex`
+HP yang masuk dengan link lama otomatis keluar. Untuk app di Layar Utama iPhone
+(login terpisah dari Safari): buka app → Pilih Toko → "Pemilik? Masuk dengan link
+ dari WA" → tempel link (POST `/api/enter`). Situs juga `noindex`
 (meta, header `X-Robots-Tag`, `robots.txt`) dan `Referrer-Policy: no-referrer`.
 
 ### Login pemilik (opsional, dengan sandi)

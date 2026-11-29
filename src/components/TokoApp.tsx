@@ -4,6 +4,7 @@ import kittyUrl from '@/assets/hello-kitty.png'
 import { matchesQuery, searchTokens } from '@/lib/catalog'
 import { dataLabel, isAcosys, referenceDate } from '@/lib/data-source'
 import {
+  cloudEnter,
   cloudLogin,
   cloudLogout,
   composeData,
@@ -919,54 +920,102 @@ function DataAccessLink() {
         {isAcosys() ? 'Data ACOSYS aktif • Keluar' : 'Keluar'}
       </button>
     )
-  // Mode link saja (tanpa sandi): tidak ada tombol masuk; pemilik masuk lewat link WA.
-  if (!session.password) return null
   return (
     <Link className="data-access" to="/masuk">
-      Pemilik? Masuk untuk lihat data asli
+      {session.password ? 'Pemilik? Masuk untuk lihat data asli' : 'Pemilik? Masuk dengan link dari WA'}
     </Link>
   )
 }
 
-/** Halaman masuk pemilik. Setelah berhasil, app dimuat ulang dengan data dari server. */
+/**
+ * Halaman masuk pemilik: tempel link dari WA (utama, tanpa sandi) atau sandi
+ * (bila diaktifkan). Tempel link perlu untuk app di Layar Utama iPhone, yang
+ * menyimpan login terpisah dari Safari. Setelah berhasil, app dimuat ulang.
+ */
 function LoginPage() {
+  const session = getCloudSession()
+  const [link, setLink] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  async function submit(event: FormEvent) {
+  async function finish(result: { ok: boolean; error?: string }) {
+    setBusy(false)
+    if (!result.ok) return setError(result.error ?? 'Gagal masuk.')
+    haptic()
+    window.location.assign('/pilih-toko')
+  }
+  async function submitLink(event: FormEvent) {
+    event.preventDefault()
+    if (!link.trim()) return setError('Tempel link dari WA dulu.')
+    setBusy(true)
+    setError('')
+    await finish(await cloudEnter(link))
+  }
+  async function pasteFromClipboard() {
+    try {
+      const text = await navigator.clipboard.readText()
+      setLink(text)
+      setError('')
+    } catch {
+      setError('Tekan lama di kolom, lalu pilih Tempel.')
+    }
+  }
+  async function submitPassword(event: FormEvent) {
     event.preventDefault()
     if (!password) return setError('Isi kata sandi.')
     setBusy(true)
     setError('')
-    const result = await cloudLogin(password)
-    setBusy(false)
-    if (!result.ok) return setError(result.error ?? 'Gagal masuk.')
-    window.location.assign('/pilih-toko')
+    await finish(await cloudLogin(password))
   }
   return (
     <main className="welcome">
       <section className="welcome-card">
         <Brand />
         <h1>Masuk</h1>
-        <p className="intro">Khusus pemilik. Setelah masuk, angka diambil dari salinan data ACOSYS.</p>
-        <form className="login-form" onSubmit={submit}>
+        <p className="intro">Khusus pemilik. Salin link masuk dari WA, lalu tempel di sini.</p>
+        <form className="login-form" onSubmit={submitLink}>
           <label>
-            Kata sandi
+            Link masuk
             <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder="Tempel link dari WA"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
             />
           </label>
-          {error && <p className="form-error">{error}</p>}
+          {'clipboard' in navigator && (
+            <button type="button" className="data-access" onClick={pasteFromClipboard}>
+              Tempel dari salinan
+            </button>
+          )}
           <button className="primary" type="submit" disabled={busy}>
             {busy ? 'Memeriksa…' : 'Masuk'}
           </button>
-          <Link className="data-access" to="/pilih-toko">
-            Kembali
-          </Link>
         </form>
+        {session.password && (
+          <form className="login-form" onSubmit={submitPassword}>
+            <label>
+              Atau kata sandi
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <button className="primary" type="submit" disabled={busy}>
+              Masuk dengan sandi
+            </button>
+          </form>
+        )}
+        {error && <p className="form-error">{error}</p>}
+        <Link className="data-access" to="/pilih-toko">
+          Kembali
+        </Link>
       </section>
     </main>
   )

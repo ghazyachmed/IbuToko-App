@@ -214,6 +214,30 @@ async function enter(request: Request, env: Env) {
   return redirect(await sessionCookie(env, LINK_MAX_AGE))
 }
 
+/**
+ * Sama dengan link, tapi kunci ditempel di app (POST {key}). Perlu untuk app di
+ * Layar Utama iPhone yang menyimpan cookie terpisah dari Safari.
+ */
+async function enterWithKey(request: Request, env: Env) {
+  if (!configured(env)) return json({ error: 'not_configured' }, 503)
+  const origin = request.headers.get('Origin')
+  if (origin && new URL(request.url).origin !== origin) return json({ error: 'bad_origin' }, 403)
+  if (await rateLimited(env, request, 'login')) return tooMany()
+  if (await overBudget(env, 'login')) return quotaReached()
+  let key = ''
+  try {
+    const body = (await request.json()) as { key?: unknown }
+    key = typeof body.key === 'string' ? body.key.trim().slice(0, 200) : ''
+  } catch {
+    return json({ error: 'bad_request' }, 400)
+  }
+  if (!(await accessKeyOk(env, key))) {
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    return json({ error: 'wrong_key' }, 401)
+  }
+  return json({ ok: true }, 200, { 'Set-Cookie': await sessionCookie(env, LINK_MAX_AGE) })
+}
+
 async function login(request: Request, env: Env) {
   if (!configured(env) || !passwordSet(env)) return json({ error: 'not_configured' }, 503)
   const origin = request.headers.get('Origin')
@@ -240,6 +264,7 @@ async function api(request: Request, env: Env, path: string) {
   const method = request.method
   if (path === '/api/login' && method === 'POST') return login(request, env)
   if (path === '/api/enter' && method === 'GET') return enter(request, env)
+  if (path === '/api/enter' && method === 'POST') return enterWithKey(request, env)
   if (await rateLimited(env, request, 'api')) return tooMany()
   if (path === '/api/session' && method === 'GET')
     return json({ configured: configured(env), password: passwordSet(env), loggedIn: await hasSession(request, env) })

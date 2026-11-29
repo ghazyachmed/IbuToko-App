@@ -140,6 +140,33 @@ export async function cloudLogin(password: string): Promise<{ ok: boolean; error
   }
 }
 
+/** Ambil kunci dari link yang ditempel ("…/api/enter?k=XXXX") atau kunci saja. */
+export function keyFromLink(text: string) {
+  const value = text.trim()
+  const match = value.match(/[?&]k=([A-Za-z0-9_-]{20,200})/)
+  if (match) return match[1]
+  return /^[A-Za-z0-9_-]{20,200}$/.test(value) ? value : ''
+}
+
+export async function cloudEnter(link: string): Promise<{ ok: boolean; error?: string }> {
+  const key = keyFromLink(link)
+  if (!key) return { ok: false, error: 'Itu bukan link masuk. Salin link dari WA lalu tempel di sini.' }
+  try {
+    const response = await fetch('/api/enter', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key }),
+    })
+    if (response.ok) return { ok: true }
+    if (response.status === 401) return { ok: false, error: 'Link sudah tidak berlaku. Minta link baru.' }
+    if (response.status === 429) return { ok: false, error: 'Terlalu sering. Coba lagi sebentar.' }
+    return { ok: false, error: 'Gagal masuk. Coba lagi.' }
+  } catch {
+    return { ok: false, error: 'Tidak ada internet.' }
+  }
+}
+
 export async function cloudLogout() {
   try {
     await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' })

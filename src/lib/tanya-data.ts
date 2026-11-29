@@ -58,13 +58,80 @@ export type Answer = {
   sources: Array<{ label: string; to: string }>
   tone?: 'warning' | 'error'
   action?: PendingAction
+  /**
+   * Bot balik bertanya (mis. "Lem yang mana?"). Jawaban berikutnya diteruskan
+   * ke pertanyaan awal dengan barang yang dipilih.
+   */
+  clarify?: { question: string; options: Array<{ id: string; label: string }> }
 }
+
+/** Buat pertanyaan balik "yang mana" dengan pilihan barang. */
+function askWhich(question: string, branch: Branch, matches: ProductView[], word = 'Barang'): Answer {
+  const options = matches.slice(0, 6).map((product) => ({ id: product.id, label: product.name }))
+  return {
+    branch,
+    tone: 'warning',
+    lines: [`${word} yang mana, Bu?`],
+    notes: matches.length > options.length ? [`Ada ${matches.length - options.length} lagi. Sebut merk/ukurannya.`] : [],
+    sources: [],
+    clarify: { question, options },
+  }
+}
+
+/* ---------- cerita riwayat harga beli ---------- */
+
+const monthLabel = (iso: string) =>
+  new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${iso}T12:00:00`))
+
+/**
+ * Dari riwayat harga (terbaru dulu): harga sekarang, sejak kapan sama,
+ * harga sebelumnya, dan harga per akhir bulan lalu (relatif ke tanggal data).
+ */
+export function priceStory(product: ProductView, refDate: string) {
+  const list = product.history.filter((item) => item.basePrice > 0)
+  if (!list.length) return null
+  const current = list[0]
+  let since = current
+  let index = 1
+  while (index < list.length && Math.abs(list[index].basePrice - current.basePrice) < 0.5) since = list[index++]
+  const before = list[index] ?? null
+  const ref = new Date(`${refDate}T12:00:00`)
+  const lastMonthEnd = new Date(ref.getFullYear(), ref.getMonth(), 0, 12)
+  const endISO = `${lastMonthEnd.getFullYear()}-${String(lastMonthEnd.getMonth() + 1).padStart(2, '0')}-${String(lastMonthEnd.getDate()).padStart(2, '0')}`
+  const lastMonth = list.find((item) => item.date <= endISO) ?? null
+  return { current, since, before, lastMonth, lastMonthName: monthLabel(endISO) }
+}
+
+function storyLines(product: ProductView, story: NonNullable<ReturnType<typeof priceStory>>, askedLastMonth: boolean) {
+  const lines: string[] = []
+  const { current, since, before, lastMonth, lastMonthName } = story
+  if (askedLastMonth)
+    lines.push(
+      lastMonth
+        ? `Bulan lalu (${lastMonthName}): ${costValue(product, lastMonth)}.`
+        : `Bulan lalu (${lastMonthName}) belum ada catatan harga.`,
+    )
+  lines.push(
+    since === current
+      ? `Harga terakhir ${costValue(product, current)} (${tgl(current.date)}).`
+      : `Masih sama sejak ${tgl(since.date)}: ${costValue(product, current)}.`,
+  )
+  if (before) {
+    const diff = current.basePrice - before.basePrice
+    lines.push(
+      `Sebelumnya ${costValue(product, before)} (${tgl(before.date)}), ${diff > 0 ? 'naik' : 'turun'} ${rupiah(Math.abs(Math.round(diff)))}.`,
+    )
+  }
+  return lines
+}
+
 
 /** Hasil setelah data disimpan dari chat. */
 export type SavedResult = { lines: string[]; cards: Card[] }
 
 const STOP_WORDS = new Set(
-  `berapa berapakah brp brapa harga harganya stok stoknya stock sisa kapan terakhir terakhirnya membeli
+  `bulan lalu sejak berubah riwayat dulu dulunya sebelumnya masih sama tetap merk merek itu ini ya bu deh dong kah
+  berapa berapakah brp brapa harga harganya stok stoknya stock sisa kapan terakhir terakhirnya membeli
   beli dibeli pembelian belanja dari ke supplier suplier pemasok mana yang paling termurah murah mahal
   termahal lebih di toko cabang gading palur apa saja barang produk item hampir habis menipis rendah
   dibandingkan dibanding banding bandingkan vs versus dengan jual dijual sekarang saat ini untuk ada
@@ -78,7 +145,7 @@ const STOP_WORDS = new Set(
 )
 const INPUT_WORDS = new Set(
   `catat catatkan input masukkan masukin tambah tambahkan update simpan ubah ganti jadi jadikan naik
-  turun baru rp ongkir ongkos hpp kirim wa whatsapp setelah`
+  turun baru rp ongkir ongkos hpp kirim wa whatsapp setelah diganti diubah gantinya`
     .split(/\s+/)
     .filter(Boolean),
 )
@@ -285,7 +352,24 @@ export function sellAnalysis(product: ProductView): SavedResult {
 
 /* ---------- mencatat dari chat ---------- */
 
-function inputAnswer(question: string, branch: Branch, data: TokoData, money: Money[]): Answer {
+/** Bila supplier disebut, utamakan barang yang pernah dibeli dari supplier itu. */
+function narrowBySupplier(matches: ProductView[], supplier?: string) {
+  if (!supplier || matches.length < 2) return matches
+  const narrowed = matches.filter((product) => product.suppliers.includes(supplier))
+  return narrowed.length ? narrowed : matches
+}
+
+/** Baris "sama sejak / sebelumnya" untuk kartu konfirmasi harga baru. */
+function storyRows(product: ProductView): Row[] {
+  const story = priceStory(product, referenceDate(product.branch))
+  if (!story) return []
+  return [
+    ...(story.since !== story.current ? [row('Sama sejak', tgl(story.since.date))] : []),
+    ...(story.before ? [row('Sebelumnya', `${costValue(product, story.before)} (${tgl(story.before.date)})`)] : []),
+  ]
+}
+
+function inputAnswer(question: string, branch: Branch, data: TokoData, money: Money[], pick?: string): Answer {
   const lower = question.toLowerCase()
   const isSell = /\bjual\b/.test(lower)
   const amount = money.find((item) => !item.shipping)!
@@ -308,7 +392,12 @@ function inputAnswer(question: string, branch: Branch, data: TokoData, money: Mo
   }
   const tokens = searchTokens(rest).filter((token) => !STOP_WORDS.has(token) && !INPUT_WORDS.has(token))
   const products = data.products.filter((product) => product.branch === branch)
-  const matches = tokens.length ? products.filter((product) => matchesQuery(product.name, tokens)) : []
+  let matches = pick
+    ? products.filter((product) => product.id === pick)
+    : tokens.length
+      ? products.filter((product) => matchesQuery(product.name, tokens))
+      : []
+  matches = narrowBySupplier(matches, suppliers[0]?.name)
 
   if (!matches.length)
     return {
@@ -317,14 +406,7 @@ function inputAnswer(question: string, branch: Branch, data: TokoData, money: Mo
       lines: ['Barangnya belum ketemu.', 'Tulis nama seperti di nota, misal "Busa Ati 9 mm Hitam".'],
       sources: [],
     }
-  if (matches.length > 1)
-    return {
-      branch,
-      tone: 'warning',
-      lines: ['Barang yang mana, Bu?'],
-      cards: [{ title: 'Pilih salah satu', rows: matches.slice(0, 5).map((product) => row('•', product.name)) }],
-      sources: [],
-    }
+  if (matches.length > 1) return askWhich(question, branch, matches)
   const product = matches[0]
   const unit = unitPhrase ? unitFromWord(unitPhrase.word, product) : null
   if (unitPhrase && (!unit || (unit !== product.baseUnit && unit !== product.purchaseUnit)))
@@ -408,6 +490,7 @@ function inputAnswer(question: string, branch: Branch, data: TokoData, money: Mo
           ...(shipping ? [row('Ongkir', rupiah(shipping))] : []),
           ...(buyUnit !== product.baseUnit || shipping ? [row('Harga beli', per(base, product.baseUnit))] : []),
           ...(previous ? [row('Terakhir', `${costValue(product, previous)} (${fromText(previous)})`)] : []),
+          ...storyRows(product),
         ],
       },
     ],
@@ -558,7 +641,21 @@ function productAnswer(question: string, branch: Branch, matches: ProductView[],
     return done()
   }
 
-  if (supplier || /lama|dulu|kemarin|sebelum|riwayat/.test(q)) {
+  if (/bulan lalu|sejak|berubah|riwayat|dulu|sebelum|lama/.test(q)) {
+    if (matches.length > 1) return askWhich(question, branch, matches)
+    const product = matches[0]
+    const story = priceStory(product, referenceDate(branch))
+    if (!story) return { branch, lines: [`${product.name}: belum ada catatan harga beli.`], sources: [] }
+    for (const item of [story.current, story.since, story.before, story.lastMonth]) if (item) sources.push(purchaseSource(item))
+    return {
+      branch,
+      lines: storyLines(product, story, /bulan lalu/.test(q)),
+      cards: [{ title: product.name, rows: [row('Harga jual sekarang', per(product.sellPrice, product.baseUnit))] }],
+      sources: [...new Map(sources.map((item) => [item.label, item])).values()],
+    }
+  }
+
+  if (supplier || /kemarin/.test(q)) {
     for (const product of list) {
       const history = product.history.filter((item) => !supplier || item.supplier === supplier).slice(0, 3)
       const other = supplier ? latestPerSupplier(product).find((item) => item.supplier !== supplier) : undefined
@@ -715,7 +812,7 @@ function supplierAnswer(question: string, branch: Branch, data: TokoData, suppli
 
 /* ---------- jawaban utama ---------- */
 
-export function answerQuestion(question: string, currentBranch: Branch, data: TokoData): Answer {
+export function answerQuestion(question: string, currentBranch: Branch, data: TokoData, pick?: string): Answer {
   const q = question.toLowerCase()
   const branch: Branch = /\bgading\b/.test(q) ? 'Gading' : /\bpalur\b/.test(q) ? 'Palur' : currentBranch
   const products = data.products.filter((product) => product.branch === branch)
@@ -726,7 +823,7 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
     money.some((item) => !item.shipping) &&
     (/\b(catat|catatkan|input|masukkan|masukin|tambah|tambahkan|update|simpan|ubah|ganti|jadi|jadikan|naik|turun|baru|sekarang)\b/.test(q) ||
       /harga\s+(beli|jual|baru)|\bhpp\b/.test(q))
-  if (wantsInput) return inputAnswer(question, branch, data, money)
+  if (wantsInput) return inputAnswer(question, branch, data, money, pick)
 
   const suppliers = findSuppliers(question, data)
   if (/murah|mahal/.test(q)) {
@@ -739,7 +836,12 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
     ' ',
   )
   const tokens = searchTokens(stripSuppliers(withoutPack, suppliers)).filter((token) => !STOP_WORDS.has(token))
-  const matches = tokens.length ? products.filter((product) => matchesQuery(product.name, tokens)) : []
+  const found = pick
+    ? products.filter((product) => product.id === pick)
+    : tokens.length
+      ? products.filter((product) => matchesQuery(product.name, tokens))
+      : []
+  const matches = narrowBySupplier(found, suppliers[0]?.name)
   if (matches.length) return productAnswer(question, branch, matches, suppliers[0]?.name)
   if (suppliers.length && !tokens.length) return supplierAnswer(question, branch, data, suppliers[0].name)
 

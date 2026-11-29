@@ -1,6 +1,7 @@
 import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import kittyUrl from '@/assets/hello-kitty.png'
+import { matchesQuery, searchTokens } from '@/lib/catalog'
 import { dataLabel, isAcosys, referenceDate } from '@/lib/data-source'
 import {
   cloudLogin,
@@ -1636,6 +1637,22 @@ function AskData() {
   const { branch, invoices, payments, customerIncome, balances, products, confirmAction } = store
   const [input, setInput] = useState('')
   const [chat, setChat] = useState<ChatItem[]>([])
+  const examples = useMemo(() => {
+    if (!isAcosys()) return EXAMPLES
+    // Data ACOSYS: contoh memakai barang asli cabang ini.
+    const sample = products.find((product) => product.branch === branch && product.history.length > 1)
+    return [
+      'Uang ada berapa?',
+      'Apa yang hampir habis?',
+      'Barang apa yang laris?',
+      ...(sample
+        ? [
+            `Harga ${sample.name} bulan lalu berapa?`,
+            `Catat harga ${sample.name} dari ${sample.supplier} Rp ${Math.round(sample.history[0].unitPrice).toLocaleString('id-ID')} per ${sample.history[0].unit}`,
+          ]
+        : []),
+    ]
+  }, [products, branch])
   const [acosys, setAcosys] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   const nextId = useRef(1)
@@ -1653,13 +1670,16 @@ function AskData() {
    */
   const cache = useRef(new Map<string, Answer>())
   const cacheData = useRef<unknown[]>([])
-  function cachedAnswer(text: string) {
+  /** Pertanyaan balik yang sedang menunggu jawaban Ibu ("yang mana?"). */
+  const pending = useRef<Answer['clarify'] | null>(null)
+
+  function cachedAnswer(text: string, pick?: string) {
     const deps = [invoices, payments, customerIncome, balances, products]
     if (deps.some((dep, index) => dep !== cacheData.current[index])) {
       cache.current.clear()
       cacheData.current = deps
     }
-    const key = `${todayISO()}|${branch}|${text.toLowerCase().replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim()}`
+    const key = `${todayISO()}|${branch}|${pick ?? ''}|${text.toLowerCase().replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim()}`
     const hit = cache.current.get(key)
     if (hit) return hit
     const answer = answerQuestion(text, branch ?? 'Gading', {
@@ -1668,16 +1688,32 @@ function AskData() {
       income: customerIncome,
       accounts: balances,
       products,
-    })
+    }, pick)
     // Pratinjau "Simpan?" tidak di-cache: tiap kali harus dikonfirmasi ulang.
     if (!answer.action) cache.current.set(key, answer)
     return answer
   }
 
-  function ask(question: string) {
+  /** Cocokkan jawaban Ibu ("yang Fox", "2", atau nama lengkap) ke pilihan. */
+  function resolvePick(reply: string) {
+    const clarify = pending.current
+    if (!clarify) return null
+    // Hanya nomor: "2", "nomor 2", "yang ke-2".
+    const number = reply.trim().match(/^(?:no(?:mor)?\.?\s*|(?:yang\s+)?ke-?\s*)?(\d)\s*[.)]?$/i)
+    if (number) return clarify.options[Number(number[1]) - 1] ?? null
+    const tokens = searchTokens(reply).filter((token) => !['yang', 'itu', 'merk', 'merek', 'dengan', 'pakai', 'ya', 'bu'].includes(token))
+    if (!tokens.length) return null
+    const hits = clarify.options.filter((option) => matchesQuery(option.label, tokens))
+    return hits.length === 1 ? hits[0] : null
+  }
+
+  function ask(question: string, chosen?: { id: string; label: string }) {
     const text = question.trim()
     if (!text) return
-    const answer = cachedAnswer(text)
+    const option = chosen ?? resolvePick(text)
+    const original = option && pending.current ? pending.current.question : null
+    const answer = original ? cachedAnswer(original, option!.id) : cachedAnswer(text)
+    pending.current = answer.clarify ?? null
     setChat((items) => [
       ...items.map((item) =>
         item.role === 'bot' && item.answer.action && !item.state ? { ...item, state: 'cancelled' as const } : item,
@@ -1718,7 +1754,7 @@ function AskData() {
           </div>
         )}
         <div className="suggestions">
-          {EXAMPLES.map((text) => (
+          {examples.map((text) => (
             <button key={text} onClick={() => ask(text)}>
               {text}
             </button>
@@ -1736,6 +1772,15 @@ function AskData() {
                   <p key={index}>{line}</p>
                 ))}
                 <AnswerCards cards={item.answer.cards} />
+                {item.answer.clarify && (
+                  <div className="suggestions clarify">
+                    {item.answer.clarify.options.map((option, index) => (
+                      <button key={option.id} onClick={() => ask(option.label, option)}>
+                        {index + 1}. {option.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {item.answer.notes?.map((note, index) => (
                   <p className="answer-note" key={index}>
                     {note}

@@ -40,3 +40,7 @@ coverage/
 
 # Local Claude Code preview config
 .claude/
+
+# Cloudflare local state & secrets
+.wrangler/
+.dev.vars

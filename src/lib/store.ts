@@ -53,32 +53,85 @@ function isSnapshot(value: unknown): value is AcosysSnapshot {
   )
 }
 
+function applySnapshot(json: AcosysSnapshot) {
+  base = {
+    generatedFor: json.meta.asOf,
+    products: json.products,
+    invoices: json.invoices,
+    payments: json.payments,
+    income: json.income,
+    accounts: json.accounts,
+  }
+  setDataSource({
+    kind: 'acosys',
+    asOf: json.meta.asOf,
+    exportedAt: json.meta.exportedAt,
+    branches: json.meta.branches,
+  })
+}
+
+async function fetchJson(url: string, timeoutMs: number): Promise<unknown> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
+    return response.ok ? await response.json() : null
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
  * Dev server lokal saja: muat snapshot ACOSYS asli bila tersedia.
- * Produksi tidak memanggil ini (dibuang saat build), jadi selalu simulasi.
+ * Produksi tidak memanggil ini (dibuang saat build).
  */
 export async function loadDevSnapshot() {
+  const json = await fetchJson('/__acosys/snapshot.json', 8000)
+  if (isSnapshot(json)) applySnapshot(json)
+}
+
+export type CloudSession = { configured: boolean; loggedIn: boolean }
+let cloudSession: CloudSession = { configured: false, loggedIn: false }
+export const getCloudSession = () => cloudSession
+
+/**
+ * Produksi: bila pemilik sudah masuk, ambil data ACOSYS dari D1 lewat /api/data.
+ * Tidak masuk / offline / gagal → tetap data simulasi. Data asli tidak disimpan
+ * di HP (tidak ke localStorage, tidak di-cache service worker).
+ */
+export async function loadCloudData() {
+  const session = (await fetchJson('/api/session', 5000)) as CloudSession | null
+  if (!session) return
+  cloudSession = { configured: Boolean(session.configured), loggedIn: Boolean(session.loggedIn) }
+  if (!cloudSession.loggedIn) return
+  const json = await fetchJson('/api/data', 15000)
+  if (isSnapshot(json)) applySnapshot(json)
+}
+
+export async function cloudLogin(password: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    const response = await fetch('/__acosys/snapshot.json', { cache: 'no-store' })
-    if (!response.ok) return
-    const json: unknown = await response.json()
-    if (!isSnapshot(json)) return
-    base = {
-      generatedFor: json.meta.asOf,
-      products: json.products,
-      invoices: json.invoices,
-      payments: json.payments,
-      income: json.income,
-      accounts: json.accounts,
-    }
-    setDataSource({
-      kind: 'acosys',
-      asOf: json.meta.asOf,
-      exportedAt: json.meta.exportedAt,
-      branches: json.meta.branches,
+    const response = await fetch('/api/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
     })
+    if (response.ok) return { ok: true }
+    if (response.status === 401) return { ok: false, error: 'Kata sandi salah.' }
+    if (response.status === 503) return { ok: false, error: 'Login belum disiapkan di server.' }
+    return { ok: false, error: 'Gagal masuk. Coba lagi.' }
   } catch {
-    /* tidak ada snapshot → tetap data simulasi */
+    return { ok: false, error: 'Tidak ada internet.' }
+  }
+}
+
+export async function cloudLogout() {
+  try {
+    await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' })
+  } catch {
+    /* tetap keluar di tampilan */
   }
 }
 

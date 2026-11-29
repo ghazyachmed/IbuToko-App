@@ -1,0 +1,16 @@
+# Cloudflare Pages (git integration builds `pnpm run build` → dist/).
+# Pages Functions in functions/ get the D1 binding below.
+name = "ibutoko-app"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "toko-santri"
+database_id = "LOCAL-PLACEHOLDER"
+migrations_dir = "migrations"
+
+# Non-secret build/runtime settings (Pages reads these when wrangler.toml exists).
+[vars]
+NODE_VERSION = "22"
+PNPM_VERSION = "10.34.3"

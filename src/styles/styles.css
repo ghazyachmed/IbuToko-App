@@ -3418,3 +3418,44 @@ a,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Masuk pemilik (data asli dari server) */
+.login-form {
+  display: grid;
+  width: min(100%, 320px);
+  gap: 14px;
+  margin-top: 22px;
+  text-align: left;
+}
+.login-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.login-form input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 1.0625rem;
+}
+.login-form input:focus {
+  outline: 2px solid var(--pink);
+  outline-offset: 1px;
+}
+.data-access {
+  display: block;
+  margin: 14px auto 0;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  text-align: center;
+  text-decoration: underline;
+  cursor: pointer;
+}

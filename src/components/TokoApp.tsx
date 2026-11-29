@@ -2,7 +2,16 @@ import { createContext, type FormEvent, type ReactNode, useContext, useEffect, u
 import { createPortal } from 'react-dom'
 import kittyUrl from '@/assets/hello-kitty.png'
 import { dataLabel, isAcosys, referenceDate } from '@/lib/data-source'
-import { composeData, entryBasePrice, type LocalRecords, loadLocalRecords, saveLocalRecords } from '@/lib/store'
+import {
+  cloudLogin,
+  cloudLogout,
+  composeData,
+  entryBasePrice,
+  getCloudSession,
+  type LocalRecords,
+  loadLocalRecords,
+  saveLocalRecords,
+} from '@/lib/store'
 import {
   type Answer,
   answerQuestion,
@@ -881,6 +890,74 @@ function BranchPicker() {
           ))}
         </div>
         <InstallButton />
+        <DataAccessLink />
+      </section>
+    </main>
+  )
+}
+
+/** Di produksi: tautan kecil untuk pemilik masuk (data asli) atau keluar. */
+function DataAccessLink() {
+  const session = getCloudSession()
+  if (import.meta.env.DEV || !session.configured) return null
+  if (session.loggedIn)
+    return (
+      <button
+        className="data-access"
+        onClick={async () => {
+          await cloudLogout()
+          window.location.assign('/pilih-toko')
+        }}
+      >
+        {isAcosys() ? 'Data ACOSYS aktif • Keluar' : 'Keluar'}
+      </button>
+    )
+  return (
+    <Link className="data-access" to="/masuk">
+      Pemilik? Masuk untuk lihat data asli
+    </Link>
+  )
+}
+
+/** Halaman masuk pemilik. Setelah berhasil, app dimuat ulang dengan data dari server. */
+function LoginPage() {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!password) return setError('Isi kata sandi.')
+    setBusy(true)
+    setError('')
+    const result = await cloudLogin(password)
+    setBusy(false)
+    if (!result.ok) return setError(result.error ?? 'Gagal masuk.')
+    window.location.assign('/pilih-toko')
+  }
+  return (
+    <main className="welcome">
+      <section className="welcome-card">
+        <Brand />
+        <h1>Masuk</h1>
+        <p className="intro">Khusus pemilik. Setelah masuk, angka diambil dari salinan data ACOSYS.</p>
+        <form className="login-form" onSubmit={submit}>
+          <label>
+            Kata sandi
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {error && <p className="form-error">{error}</p>}
+          <button className="primary" type="submit" disabled={busy}>
+            {busy ? 'Memeriksa…' : 'Masuk'}
+          </button>
+          <Link className="data-access" to="/pilih-toko">
+            Kembali
+          </Link>
+        </form>
       </section>
     </main>
   )
@@ -1743,6 +1820,7 @@ function NotFound() {
 const TITLES: Array<[RegExp, string]> = [
   [/^\/$/, 'Pasang Aplikasi'],
   [/^\/pilih-toko$/, 'Pilih Toko'],
+  [/^\/masuk$/, 'Masuk'],
   [/^\/app$/, 'Beranda'],
   [/^\/app\/buku-besar$/, 'Buku Besar'],
   [/^\/app\/buku-besar\/supplier\//, 'Nota Supplier'],
@@ -1763,6 +1841,7 @@ function Screens() {
   if (pathname === '/') return <Start />
   if (pathname === '/login') return <Navigate to="/pilih-toko" replace />
   if (pathname === '/pilih-toko') return <BranchPicker />
+  if (pathname === '/masuk') return <LoginPage />
   if (pathname.startsWith('/app') && !branch) return <Navigate to="/pilih-toko" replace />
   if (pathname === '/app') return <Home />
   if (pathname === '/app/buku-besar') return <Ledger />

@@ -7,12 +7,14 @@ import '@fontsource/nunito/600.css'
 import '@fontsource/nunito/700.css'
 import '@fontsource/nunito/800.css'
 import TokoApp from '@/components/TokoApp'
-import { loadDevSnapshot } from '@/lib/store'
+import { loadCloudData, loadDevSnapshot } from '@/lib/store'
 import '@/styles/styles.css'
 
 async function start() {
-  // Data asli ACOSYS hanya di dev server lokal; build produksi selalu simulasi.
+  // Dev lokal: snapshot ACOSYS dari luar repo. Produksi: data dari D1 hanya
+  // setelah pemilik masuk; selain itu tetap data simulasi.
   if (import.meta.env.DEV) await loadDevSnapshot()
+  else await loadCloudData()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <TokoApp />

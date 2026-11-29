@@ -26,6 +26,16 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
   grouped per supplier → nota detail), Buku Uang (per day), Tanya & Catat (chat that
   answers questions and records new buy/sell prices after confirmation).
   There is no Harga Barang page; `/app/harga-barang` redirects to Tanya & Catat.
+- `src/components/shell.tsx` — pure layout pieces (HomeHero, BranchPickerView,
+  icons) shared by the app and the build-time prerender. No data, no `window`.
+- `src/components/AskData.tsx` — Tanya & Catat screen, lazy-loaded (own chunk,
+  prefetched when idle) so the answer engine is not in the first JS bundle.
+- `src/prerender.tsx` + `scripts/prerender.mjs` — after `vite build`, write
+  `dist/pilih-toko.html` (hydrated) and `dist/app.html` (pink header, replaced).
+  The prerendered markup must equal the first client render: anything
+  browser-dependent inside `BranchPickerView` must be gated by `useHydrated()`,
+  and `usePathname`'s server snapshot must stay the real browser path.
+  Never put data in a prerendered shell (tests enforce this).
 - `src/router.tsx` — tiny History-API router; keep existing paths.
 - `src/data/katalog.ts` — products from the Toko Santri Nonongan catalogue
   (names, categories, sell units, retail prices) + simulated purchase units.

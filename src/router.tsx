@@ -1,10 +1,17 @@
 import { type MouseEvent, type ReactNode, useEffect, useSyncExternalStore } from 'react'
 
 /** Minimal History-API router: keeps the app's existing URL paths. */
+
+/** Setelah layar pertama, animasi masuk kembali normal (lihat main.tsx: shell-boot). */
+const endShellBoot = () => document.documentElement.classList.remove('shell-boot')
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((listener) => listener())
 
-if (typeof window !== 'undefined') window.addEventListener('popstate', notify)
+if (typeof window !== 'undefined')
+  window.addEventListener('popstate', () => {
+    endShellBoot()
+    notify()
+  })
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -16,6 +23,7 @@ const normalize = (pathname: string) =>
 
 export function navigate(to: string, options: { replace?: boolean } = {}) {
   if (to === window.location.pathname + window.location.search) return
+  endShellBoot()
   if (options.replace) window.history.replaceState(null, '', to)
   else window.history.pushState(null, '', to)
   void window.scrollTo(0, 0)
@@ -26,7 +34,9 @@ export const usePathname = () =>
   useSyncExternalStore(
     subscribe,
     () => normalize(window.location.pathname),
-    () => '/',
+    // Saat hydrate HTML prerender, React memakai nilai "server" ini: harus jalur
+    // sebenarnya, bukan '/', agar layar yang dirender sama dengan HTML-nya.
+    () => (typeof window === 'undefined' ? '/' : normalize(window.location.pathname)),
   )
 
 export const useNavigate = () => navigate

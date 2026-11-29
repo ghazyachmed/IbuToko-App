@@ -2,16 +2,16 @@ import {
   createContext,
   type FormEvent,
   type ReactNode,
+  lazy,
+  Suspense,
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from 'react'
 import { createPortal } from 'react-dom'
 import kittyUrl from '@/assets/hello-kitty.png'
-import { matchesQuery, searchTokens } from '@/lib/catalog'
 import { dataLabel, isAcosys, referenceDate } from '@/lib/data-source'
 import {
   cloudEnter,
@@ -20,7 +20,6 @@ import {
   composeData,
   entryBasePrice,
   getCloudSession,
-  askAiIntent,
   isCloudMode,
   onSyncError,
   type LocalRecords,
@@ -28,16 +27,7 @@ import {
   saveLocalRecords,
   subscribeSession,
 } from '@/lib/store'
-import {
-  type Answer,
-  answerQuestion,
-  canonicalQuestion,
-  type Card,
-  type PendingAction,
-  priceAnalysis,
-  type SavedResult,
-  sellAnalysis,
-} from '@/lib/tanya-data'
+import type { PendingAction } from '@/lib/tanya-data'
 import {
   type AccountView,
   type Branch,
@@ -51,6 +41,11 @@ import {
   todayISO,
 } from '@/lib/toko-types'
 import { Link, Navigate, useNavigate, usePathname } from '@/router'
+import { Brand, BranchPickerView, Heart, HomeHero, Rays, StoreIcon, useHydrated } from './shell'
+
+// Tanya & Catat dimuat terpisah (lihat AskData.tsx).
+const loadAskData = () => import('./AskData')
+const AskData = lazy(loadAskData)
 
 type PaymentMethod = 'bca' | 'bri' | 'cash'
 type Invoice = InvoiceView
@@ -78,7 +73,7 @@ type StoreContext = {
   products: ProductView[]
   allowedBranches: Branch[]
   recordPayment: (payment: NewPayment) => { ok: boolean; error?: string }
-  confirmAction: (action: PendingAction, acosysRecorded: boolean) => SavedResult
+  confirmAction: (action: PendingAction, acosysRecorded: boolean) => ConfirmOutcome
 }
 
 const TokoContext = createContext<StoreContext | null>(null)
@@ -108,7 +103,7 @@ const isStandalone = () =>
     (navigator as Navigator & { standalone?: boolean }).standalone === true)
 
 /** Getar sangat singkat saat berhasil menyimpan (Android). iPhone mengabaikannya. */
-const haptic = () => {
+export const haptic = () => {
   try {
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.(12)
   } catch {
@@ -485,7 +480,7 @@ const iconPaths = {
   ),
 }
 
-function Icon({ name }: { name: keyof typeof iconPaths }) {
+export function Icon({ name }: { name: keyof typeof iconPaths }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -595,58 +590,6 @@ function MenuIllustration({ name }: { name: 'ledger' | 'cash' | 'tag' | 'ask' })
   )
 }
 
-function Brand() {
-  return (
-    <span className="brand" aria-label="Toko Santri">
-      <span />
-      <i />
-    </span>
-  )
-}
-
-function StoreIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 48 46" aria-hidden="true">
-      <path className="store-awning" d="M8 5h32l5 11H3Z" />
-      <path className="store-stripe" d="M16 5h8v11h-10ZM32 5h-8v11h10Z" />
-      <path
-        className="store-line"
-        d="M8 5h32l5 11H3ZM3 16c0 3 2.4 5.5 5.3 5.5S13.7 19 13.7 16c0 3 2.4 5.5 5.2 5.5S24 19 24 16c0 3 2.3 5.5 5.2 5.5s5.1-2.5 5.1-5.5c0 3 2.4 5.5 5.3 5.5S45 19 45 16M16 5l-2.3 11M24 5v11M32 5l2.3 11M7.5 22v19h33V22M20 41V31.5h8V41"
-      />
-    </svg>
-  )
-}
-
-function Heart({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 22" aria-hidden="true">
-      <path d="M12 20.5S2 14.3 2 7.6A5.1 5.1 0 0 1 12 5.4a5.1 5.1 0 0 1 10 2.2c0 6.7-10 12.9-10 12.9Z" />
-    </svg>
-  )
-}
-
-function Rays({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 30 30" aria-hidden="true">
-      <path d="M15 10V3M21 13l5-4M22 20h6" />
-    </svg>
-  )
-}
-
-function HomeHero() {
-  return (
-    <header className="home-hero">
-      <Rays className="hero-rays" />
-      <StoreIcon className="hero-store" />
-      <b>Toko Santri</b>
-      <Heart className="hero-heart" />
-      <svg className="hero-wave" viewBox="0 0 400 28" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 14C55 2 105 2 160 12s110 14 160 4 60-10 80-8V28H0Z" />
-      </svg>
-    </header>
-  )
-}
-
 function GreetingScene() {
   return (
     <svg className="greeting-scene" viewBox="0 0 400 210" preserveAspectRatio="none" aria-hidden="true">
@@ -736,8 +679,8 @@ function StoreRoot({ children }: { children: ReactNode }) {
     return { ok: true }
   }
 
-  function confirmAction(action: PendingAction, acosysRecorded: boolean): SavedResult {
-    const fail = (text: string): SavedResult => ({ lines: [text], cards: [] })
+  function confirmAction(action: PendingAction, acosysRecorded: boolean): ConfirmOutcome {
+    const fail = (text: string): ConfirmOutcome => ({ ok: false, message: text })
     const product = data.products.find((item) => item.branch === action.branch && item.key === action.productKey)
     if (!product) return fail('Barang tidak ditemukan.')
     if (action.kind === 'sell') {
@@ -759,7 +702,7 @@ function StoreRoot({ children }: { children: ReactNode }) {
         ],
       })
       const updated = next.products.find((item) => item.id === product.id)
-      return updated ? sellAnalysis(updated) : fail('Tersimpan ✓')
+      return { ok: true, kind: 'sell', product: updated }
     }
     if (!(action.unitPrice > 0) || entryBasePrice(product, action.unit, action.unitPrice, action.shipping) <= 0)
       return fail('Harga tidak valid.')
@@ -783,7 +726,7 @@ function StoreRoot({ children }: { children: ReactNode }) {
       ],
     })
     const updated = next.products.find((item) => item.id === product.id)
-    return updated ? priceAnalysis(updated, id) : fail('Tersimpan ✓')
+    return { ok: true, kind: 'price', product: updated, entryId: id }
   }
 
   return (
@@ -806,7 +749,12 @@ function StoreRoot({ children }: { children: ReactNode }) {
   )
 }
 
-const useStore = () => {
+/** Hasil simpan dari chat; analisisnya dihitung di layar chat (AskData). */
+export type ConfirmOutcome =
+  | { ok: false; message: string }
+  | { ok: true; kind: 'sell' | 'price'; product?: ProductView; entryId?: string }
+
+export const useStore = () => {
   const value = useContext(TokoContext)
   if (!value) throw new Error('TokoApp must be rendered inside StoreRoot.')
   return value
@@ -894,24 +842,14 @@ function BranchPicker() {
     if (!standalone && readStorage(WELCOMED_KEY) !== 'yes') navigate('/', { replace: true })
     else navigate('/app', { replace: true })
   }
+  // Tombol pasang & tautan masuk bergantung browser: muncul setelah hydrate
+  // agar markup awal sama persis dengan HTML prerender.
+  const hydrated = useHydrated()
   return (
-    <main className="page home branch-home">
-      <HomeHero />
-      <section className="branch-content">
-        <h1>Pilih Toko</h1>
-        <div className="branch-options">
-          {allowedBranches.map((item) => (
-            <button className="branch-card" key={item} onClick={() => choose(item)}>
-              <StoreIcon className="branch-store" />
-              <b>{item}</b>
-              <em>›</em>
-            </button>
-          ))}
-        </div>
-        <InstallButton />
-        <DataAccessLink />
-      </section>
-    </main>
+    <BranchPickerView branches={allowedBranches} onChoose={choose}>
+      {hydrated && <InstallButton />}
+      {hydrated && <DataAccessLink />}
+    </BranchPickerView>
   )
 }
 
@@ -1110,7 +1048,7 @@ function Home() {
   )
 }
 
-function PageHeader({ title, subtitle, back = '/app' }: { title: string; subtitle: string; back?: string }) {
+export function PageHeader({ title, subtitle, back = '/app' }: { title: string; subtitle: string; back?: string }) {
   return (
     <header className="inner-head">
       <Link to={back} aria-label="Kembali">
@@ -1417,7 +1355,7 @@ function InvoiceDetail() {
 }
 
 /** Pilihan Sudah / Belum dicatat di ACOSYS (bukan checkbox). */
-function AcosysChoice({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+export function AcosysChoice({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
   return (
     <div className="acosys-choice" role="radiogroup" aria-label="Sudah dicatat di ACOSYS?">
       <span>Di ACOSYS?</span>
@@ -1658,309 +1596,6 @@ function CashBook() {
 }
 
 /** Kartu jawaban: judul + baris "label — nilai" yang mudah dibaca. */
-function AnswerCards({ cards }: { cards?: Card[] }) {
-  if (!cards?.length) return null
-  return (
-    <div className="answer-cards">
-      {cards.map((card, index) => (
-        <section className="answer-card" key={`${card.title}-${index}`}>
-          <h3>{card.title}</h3>
-          {card.sub && <small>{card.sub}</small>}
-          <dl>
-            {card.rows.map((item, rowIndex) => (
-              <div key={rowIndex} className={item.tone ?? ''}>
-                <dt>{item.label}</dt>
-                <dd>{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))}
-    </div>
-  )
-}
-
-type ChatItem =
-  | { id: number; role: 'user'; text: string }
-  | { id: number; role: 'bot'; answer: Answer; state?: 'saved' | 'cancelled'; result?: SavedResult }
-
-const EXAMPLES = [
-  'Uang ada berapa?',
-  'Apa yang hampir habis?',
-  'Barang apa yang laris?',
-  'Tagihan APP sudah lunas?',
-  'Barang Kondang Jaya datang kapan?',
-  'Isi 1 koli Africa 115 X 155?',
-  'Spon ati 9mm dari Kondang Jaya kemarin berapa?',
-  'Karpet Mitra sama Planet murah mana?',
-  'Catat harga Busa Ati 9 mm Hitam dari Kondang Jaya Rp 86.000 per LBR',
-  'Ubah harga jual Lem Fox Biru jadi Rp 54.000',
-]
-
-/** Tanya & Catat: tanya, atau catat harga baru dari WA supplier. */
-function AskData() {
-  const store = useStore()
-  const { branch, invoices, payments, customerIncome, balances, products, confirmAction } = store
-  const [input, setInput] = useState('')
-  const [chat, setChat] = useState<ChatItem[]>([])
-  const examples = useMemo(() => {
-    if (!isAcosys()) return EXAMPLES
-    // Data ACOSYS: contoh memakai barang asli cabang ini.
-    const sample = products.find((product) => product.branch === branch && product.history.length > 1)
-    return [
-      'Uang ada berapa?',
-      'Apa yang hampir habis?',
-      'Barang apa yang laris?',
-      ...(sample
-        ? [
-            `Harga ${sample.name} bulan lalu berapa?`,
-            `Catat harga ${sample.name} dari ${sample.supplier} Rp ${Math.round(sample.history[0].unitPrice).toLocaleString('id-ID')} per ${sample.history[0].unit}`,
-          ]
-        : []),
-    ]
-  }, [products, branch])
-  const [acosys, setAcosys] = useState(false)
-  const endRef = useRef<HTMLDivElement>(null)
-  const nextId = useRef(1)
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [chat])
-
-  /*
-   * Cache jawaban: pertanyaan yang sama (huruf besar/kecil, spasi, tanda tanya
-   * diabaikan) tidak dihitung ulang selama data belum berubah dan masih hari
-   * yang sama. Jawaban dibuat oleh aturan (rule-based) di HP: tanpa AI, tanpa
-   * database, tanpa internet. Kalau nanti ada database/AI, urutannya tetap:
-   * aturan → cache → baru panggil server.
-   */
-  const cache = useRef(new Map<string, Answer>())
-  const cacheData = useRef<unknown[]>([])
-  /** Pertanyaan balik yang sedang menunggu jawaban Ibu ("yang mana?"). */
-  const pending = useRef<Answer['clarify'] | null>(null)
-  /** Hasil terjemahan AI per kalimat (hemat kuota). */
-  const aiCache = useRef(new Map<string, string | null>())
-
-  function cachedAnswer(text: string, pick?: string) {
-    const deps = [invoices, payments, customerIncome, balances, products]
-    if (deps.some((dep, index) => dep !== cacheData.current[index])) {
-      cache.current.clear()
-      cacheData.current = deps
-    }
-    const key = `${todayISO()}|${branch}|${pick ?? ''}|${text.toLowerCase().replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim()}`
-    const hit = cache.current.get(key)
-    if (hit) return hit
-    const answer = answerQuestion(text, branch ?? 'Gading', {
-      invoices,
-      payments,
-      income: customerIncome,
-      accounts: balances,
-      products,
-    }, pick)
-    // Pratinjau "Simpan?" tidak di-cache: tiap kali harus dikonfirmasi ulang.
-    if (!answer.action) cache.current.set(key, answer)
-    return answer
-  }
-
-  /** Cocokkan jawaban Ibu ("yang Fox", "2", atau nama lengkap) ke pilihan. */
-  function resolvePick(reply: string) {
-    const clarify = pending.current
-    if (!clarify) return null
-    // Hanya nomor: "2", "nomor 2", "yang ke-2".
-    const number = reply.trim().match(/^(?:no(?:mor)?\.?\s*|(?:yang\s+)?ke-?\s*)?(\d)\s*[.)]?$/i)
-    if (number) return clarify.options[Number(number[1]) - 1] ?? null
-    const tokens = searchTokens(reply).filter((token) => !['yang', 'itu', 'merk', 'merek', 'dengan', 'pakai', 'ya', 'bu'].includes(token))
-    if (!tokens.length) return null
-    const hits = clarify.options.filter((option) => matchesQuery(option.label, tokens))
-    return hits.length === 1 ? hits[0] : null
-  }
-
-  function ask(question: string, chosen?: { id: string; label: string }) {
-    const text = question.trim()
-    if (!text) return
-    const option = chosen ?? resolvePick(text)
-    const original = option && pending.current ? pending.current.question : null
-    // "refine:fox" = Ibu memilih merk/jenis → persempit pertanyaan awal.
-    let answer = !original
-      ? cachedAnswer(text)
-      : option!.id.startsWith('refine:')
-        ? cachedAnswer(`${original} ${option!.id.slice(7)}`)
-        : cachedAnswer(original, option!.id)
-    // Jawaban Ibu lebih lengkap dari pilihan ("Fox Biru 1 kg"): gabungkan dengan
-    // pertanyaan awal agar maksudnya (mis. "bulan lalu") tidak hilang.
-    if (!option && pending.current) {
-      const merged = cachedAnswer(`${pending.current.question} ${text}`)
-      const narrower =
-        merged.understood !== false &&
-        (!merged.clarify || merged.clarify.options.length < pending.current.options.length)
-      if (narrower) answer = merged
-    }
-    pending.current = answer.clarify ?? null
-    // Urutan: aturan → cache → AI. AI hanya dipakai bila aturan tidak paham,
-    // dan hanya menerjemahkan kalimat; angka tetap dihitung dari data.
-    const useAi = answer.understood === false && isCloudMode()
-    const botId = nextId.current + 1
-    setChat((items) => [
-      ...items.map((item) =>
-        item.role === 'bot' && item.answer.action && !item.state ? { ...item, state: 'cancelled' as const } : item,
-      ),
-      { id: nextId.current++, role: 'user', text },
-      {
-        id: nextId.current++,
-        role: 'bot',
-        answer: useAi ? { branch: answer.branch, lines: ['Sebentar, Bu…'], sources: [] } : answer,
-      },
-    ])
-    setInput('')
-    setAcosys(false)
-    if (useAi) void askWithAi(text, botId, answer)
-  }
-
-  /** Teks percakapan terakhir untuk AI (tanpa angka kartu/data keuangan). */
-  function chatContext() {
-    return chat.slice(-6).map((item) =>
-      item.role === 'user'
-        ? { role: 'user' as const, text: item.text }
-        : {
-            role: 'bot' as const,
-            text: [...item.answer.lines, ...(item.answer.clarify?.options.map((option) => option.label) ?? [])].join(' / '),
-          },
-    )
-  }
-
-  async function askWithAi(text: string, botId: number, fallback: Answer) {
-    const key = `${branch}|${text.toLowerCase()}|${pending.current?.question ?? ''}`
-    let canonical = aiCache.current.get(key)
-    if (canonical === undefined) {
-      const intent = await askAiIntent(text, chatContext())
-      canonical = intent ? canonicalQuestion(intent, text) : null
-      aiCache.current.set(key, canonical)
-    }
-    const better = canonical ? cachedAnswer(canonical) : null
-    const final = better && better.understood !== false ? better : fallback
-    pending.current = final.clarify ?? null
-    setChat((items) => items.map((item) => (item.id === botId && item.role === 'bot' ? { ...item, answer: final } : item)))
-  }
-
-  function decide(id: number, save: boolean) {
-    const target = chat.find((item) => item.id === id)
-    if (!target || target.role !== 'bot' || !target.answer.action || target.state) return
-    // Simpan sekali saja di luar setState (setState bisa dijalankan dua kali di mode dev).
-    const result = save ? confirmAction(target.answer.action, acosys) : undefined
-    if (save) haptic()
-    setChat((items) =>
-      items.map((item) =>
-        item.id === id && item.role === 'bot'
-          ? { ...item, state: save ? 'saved' : 'cancelled', result }
-          : item,
-      ),
-    )
-  }
-
-  return (
-    <main className="page inner ask-page">
-      <PageHeader title="Tanya & Catat" subtitle={`${branch} • ${dataLabel(branch)}`} />
-      <section className="ask-panel">
-        {!chat.length && (
-          <div className="ask-intro">
-            <span>
-              <Icon name="ask" />
-            </span>
-            <h2>Mau tanya apa, Bu?</h2>
-            <p>Bisa tanya, atau catat harga baru dari WA supplier.</p>
-          </div>
-        )}
-        <div className="suggestions">
-          {examples.map((text) => (
-            <button key={text} onClick={() => ask(text)}>
-              {text}
-            </button>
-          ))}
-        </div>
-        <div className="chat">
-          {chat.map((item) =>
-            item.role === 'user' ? (
-              <p className="chat-user" key={item.id}>
-                {item.text}
-              </p>
-            ) : (
-              <div className={`answer ${item.answer.tone ?? ''}`} key={item.id}>
-                {item.answer.lines.map((line, index) => (
-                  <p key={index}>{line}</p>
-                ))}
-                <AnswerCards cards={item.answer.cards} />
-                {item.answer.clarify && (
-                  <div className="suggestions clarify">
-                    {item.answer.clarify.options.map((option, index) => (
-                      <button key={option.id} onClick={() => ask(option.label, option)}>
-                        {index + 1}. {option.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {item.answer.notes?.map((note, index) => (
-                  <p className="answer-note" key={index}>
-                    {note}
-                  </p>
-                ))}
-                {item.answer.action && !item.state && (
-                  <div className="confirm">
-                    <AcosysChoice value={acosys} onChange={setAcosys} />
-                    <div>
-                      <button className="confirm-yes" onClick={() => decide(item.id, true)}>
-                        Simpan
-                      </button>
-                      <button className="confirm-no" onClick={() => decide(item.id, false)}>
-                        Batal
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {item.state === 'cancelled' && item.answer.action && <p className="muted">Tidak disimpan.</p>}
-                {item.state === 'saved' && (
-                  <div className="saved">
-                    {item.result?.lines.map((line, index) => (
-                      <p key={index}>{line}</p>
-                    ))}
-                    <AnswerCards cards={item.result?.cards} />
-                  </div>
-                )}
-                {item.answer.sources.length > 0 && (
-                  <div className="sources">
-                    <b>Sumber</b>
-                    {item.answer.sources.slice(0, 4).map((source, index) => (
-                      <Link to={source.to} key={`${source.label}-${index}`}>
-                        {source.label}
-                        <span>›</span>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ),
-          )}
-          <div ref={endRef} />
-        </div>
-        <form
-          className="ask-form"
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault()
-            ask(input)
-          }}
-        >
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Tulis pertanyaan atau harga baru…"
-            aria-label="Pertanyaan"
-          />
-          <button aria-label="Kirim">↑</button>
-        </form>
-      </section>
-    </main>
-  )
-}
-
 function Empty({ text }: { text: string }) {
   return (
     <div className="empty">
@@ -2022,7 +1657,12 @@ function Screens() {
   if (pathname.startsWith('/app/buku-besar/')) return <InvoiceDetail />
   if (pathname === '/app/buku-uang') return <CashBook />
   if (pathname === '/app/harga-barang') return <Navigate to="/app/tanya-data" replace />
-  if (pathname === '/app/tanya-data') return <AskData />
+  if (pathname === '/app/tanya-data')
+    return (
+      <Suspense fallback={<main className="page inner" aria-busy="true" />}>
+        <AskData />
+      </Suspense>
+    )
   return <NotFound />
 }
 
@@ -2073,6 +1713,19 @@ function UpdateBanner() {
 }
 
 export default function TokoApp() {
+  // Prefetch layar Tanya & Catat saat HP senggang, agar tetap instan dibuka.
+  useEffect(() => {
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (w.requestIdleCallback && w.cancelIdleCallback) {
+      const id = w.requestIdleCallback(() => void loadAskData())
+      return () => w.cancelIdleCallback?.(id)
+    }
+    const timer = window.setTimeout(() => void loadAskData(), 2500)
+    return () => window.clearTimeout(timer)
+  }, [])
   return (
     <StoreRoot>
       <Screens />

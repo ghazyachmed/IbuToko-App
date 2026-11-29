@@ -3249,6 +3249,13 @@ a,
 .page.home {
   animation: fade-in 0.18s ease-out both;
 }
+/* Layar pertama setelah tampilan prerender: jangan ulang animasi masuk. */
+.shell-boot .page.home,
+.shell-boot .page.inner,
+.shell-boot .branch-content,
+.shell-boot .welcome-card {
+  animation: none;
+}
 
 /* Kartu menu Beranda muncul berurutan sekali saat dibuka. */
 @keyframes pop-in {

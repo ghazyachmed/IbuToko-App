@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, hydrateRoot } from 'react-dom/client'
 import '@fontsource/fredoka/500.css'
 import '@fontsource/fredoka/600.css'
 import '@fontsource/nunito/400.css'
@@ -10,12 +10,26 @@ import TokoApp from '@/components/TokoApp'
 import { hasOwnerHint, loadCloudData, loadDevSnapshot } from '@/lib/store'
 import '@/styles/styles.css'
 
+/**
+ * Rute yang sudah di-prerender (lihat src/prerender.tsx):
+ * - data-shell="hydrate" dan rutenya cocok → hydrate (DOM dipakai ulang, tanpa kedip);
+ * - selain itu → React mengganti isi #root. Animasi masuk pertama dilewati
+ *   (kelas shell-boot) agar header pink tidak hilang lalu muncul lagi.
+ */
 function render() {
-  createRoot(document.getElementById('root')!).render(
+  const root = document.getElementById('root')!
+  const app = (
     <StrictMode>
       <TokoApp />
-    </StrictMode>,
+    </StrictMode>
   )
+  const path = window.location.pathname.replace(/\/$/, '') || '/'
+  if (root.dataset.shell === 'hydrate' && root.dataset.route === path) {
+    hydrateRoot(root, app)
+    return
+  }
+  if (root.firstElementChild) document.documentElement.classList.add('shell-boot')
+  createRoot(root).render(app)
 }
 
 async function start() {

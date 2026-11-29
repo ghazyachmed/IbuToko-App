@@ -38,8 +38,19 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
 
 ## Rules
 
-- All financial and stock data is simulated (`simulated: true`) and must stay
-  clearly labelled as such in the UI. There is no backend or database yet.
+- The deployed app shows only simulated data (`simulated: true`), clearly
+  labelled. There is no backend, database, or login yet.
+- Real ACOSYS data (`simulated: false`) exists ONLY as a local snapshot outside
+  the repo (`~/Ghazy/ACOSYS-Data/snapshot/acosys-snapshot.json`, made by
+  `python3 -I scripts/acosys_snapshot.py` from the isolated Docker restore). The
+  Vite dev server serves it at `/__acosys/snapshot.json` to localhost only;
+  `loadDevSnapshot()` runs only when `import.meta.env.DEV`. Never commit,
+  bundle, cache, or deploy real data, and never read tables `pengguna`,
+  `wewenang`, `maswewenang`, `customer` or `PICTURE` columns. The UI label comes
+  from `dataLabel()` in `src/lib/data-source.ts`; "today" for read views comes
+  from `referenceDate(branch)`.
+- ACOSYS stock can be negative (incomplete records): keep `stock` at 0, set
+  `stockRaw`, and show "Perlu dicek" — never treat it as a buy signal.
 - Toko Santri Nonongan is only a catalogue reference, not a branch. Never copy
   its stock or transactions into Gading/Palur.
 - Catalogue prices are SELL prices. Purchase prices are synthetic; never present

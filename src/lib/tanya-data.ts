@@ -1,5 +1,6 @@
 import { SUPPLIER_ALIASES } from '@/data/katalog'
 import { matchesQuery, searchTokens } from './catalog'
+import { referenceDate } from './data-source'
 import { entryBasePrice } from './store'
 import {
   type Branch,
@@ -199,9 +200,11 @@ const titleCase = (value: string) =>
 
 const row = (label: string, value: string, tone?: Row['tone']): Row => ({ label, value, tone })
 const stockTone = (product: ProductView): Row['tone'] =>
-  product.status === 'Habis' ? 'bad' : product.status === 'Hampir habis' ? 'warn' : 'good'
+  product.stockRaw !== undefined ? 'warn' : product.status === 'Habis' ? 'bad' : product.status === 'Hampir habis' ? 'warn' : 'good'
 const stockValue = (product: ProductView) =>
-  product.stock ? `${qty(product.stock, product.baseUnit)}${product.status === 'Aman' ? '' : ` (${product.status.toLowerCase()})`}` : 'Habis'
+  product.stockRaw !== undefined
+    ? 'Perlu dicek (catatan ACOSYS minus)'
+    : product.stock ? `${qty(product.stock, product.baseUnit)}${product.status === 'Aman' ? '' : ` (${product.status.toLowerCase()})`}` : 'Habis'
 const costValue = (product: ProductView, purchase: PurchaseRecord) => per(purchase.basePrice, product.baseUnit)
 const fromText = (purchase: PurchaseRecord) => `${purchase.supplier}, ${tgl(purchase.date)}`
 
@@ -643,7 +646,7 @@ function supplierAnswer(question: string, branch: Branch, data: TokoData, suppli
   if (!invoices.length) return { branch, lines: [`Belum ada nota dari ${supplier}.`], sources: [] }
   const source = (invoice: (typeof invoices)[number]) => ({
     label: `Nota ${invoice.number} • ${tgl(invoice.date)}`,
-    to: invoiceLink(invoice.number),
+    to: invoiceLink(invoice.id),
   })
 
   if (/bayar|lunas|tagihan|hutang|utang|tempo/.test(q)) {
@@ -721,7 +724,7 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
   if (suppliers.length && !tokens.length) return supplierAnswer(question, branch, data, suppliers[0].name)
 
   if (/\buang\b|saldo|\bkas\b|cashflow|cash flow|\bduit\b/.test(q)) {
-    const month = todayISO().slice(0, 7)
+    const month = referenceDate(branch).slice(0, 7)
     const accounts = data.accounts.filter((account) => account.branch === branch)
     const total = accounts.reduce((sum, account) => sum + account.balance, 0)
     const incoming = data.income
@@ -749,7 +752,7 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
   }
 
   if (/laris|laku|kelarisan|klasifikasi|klaster/.test(q)) {
-    const since = new Date()
+    const since = new Date(`${referenceDate(branch)}T12:00:00`)
     since.setDate(since.getDate() - 30)
     const from = since.toISOString().slice(0, 10)
     const ranked = products
@@ -773,8 +776,10 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
   }
 
   if (/hampir habis|menipis|stok rendah|habis|minimum|rekomendasi beli|perlu beli/.test(q)) {
+    // Stok minus di ACOSYS bukan tanda harus beli: catatannya belum lengkap.
+    const unclear = products.filter((product) => product.stockRaw !== undefined).length
     const low = products
-      .filter((product) => product.status !== 'Aman')
+      .filter((product) => product.status !== 'Aman' && product.stockRaw === undefined)
       .sort((a, b) => a.stock / Math.max(1, a.minStock) - b.stock / Math.max(1, b.minStock))
     return {
       branch,
@@ -783,7 +788,10 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
       cards: low.length
         ? [{ title: 'Perlu dibeli', rows: low.slice(0, 8).map((product) => row(product.name, stockValue(product), stockTone(product))) }]
         : [],
-      notes: low.length > 8 ? [`Ada ${low.length - 8} barang lain.`] : [],
+      notes: [
+        ...(low.length > 8 ? [`Ada ${low.length - 8} barang lain.`] : []),
+        ...(unclear ? [`${unclear} barang stoknya perlu dicek (catatan ACOSYS minus).`] : []),
+      ],
       sources: low
         .slice(0, 8)
         .filter((product) => product.movements[0])
@@ -825,13 +833,13 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
         : [],
       sources: open.map((invoice) => ({
         label: `${invoice.supplier} • ${invoice.number}`,
-        to: invoiceLink(invoice.number),
+        to: invoiceLink(invoice.id),
       })),
     }
   }
 
   if (/transfer|qris|masuk hari|pemasukan/.test(q)) {
-    const today = todayISO()
+    const today = referenceDate(branch)
     const items = data.income.filter(
       (item) => item.branch === branch && item.date === today && (q.includes('qris') ? item.method === 'QRIS' : true),
     )
@@ -864,7 +872,7 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
     return {
       branch,
       lines: [notRecorded.length ? `${notRecorded.length} nota belum masuk ACOSYS.` : 'Semua nota sudah di ACOSYS ✓'],
-      sources: notRecorded.map((invoice) => ({ label: `Nota ${invoice.number} • ${tgl(invoice.date)}`, to: invoiceLink(invoice.number) })),
+      sources: notRecorded.map((invoice) => ({ label: `Nota ${invoice.number} • ${tgl(invoice.date)}`, to: invoiceLink(invoice.id) })),
     }
   }
 

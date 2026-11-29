@@ -7,10 +7,16 @@ import '@fontsource/nunito/600.css'
 import '@fontsource/nunito/700.css'
 import '@fontsource/nunito/800.css'
 import TokoApp from '@/components/TokoApp'
+import { loadDevSnapshot } from '@/lib/store'
 import '@/styles/styles.css'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <TokoApp />
-  </StrictMode>,
-)
+async function start() {
+  // Data asli ACOSYS hanya di dev server lokal; build produksi selalu simulasi.
+  if (import.meta.env.DEV) await loadDevSnapshot()
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <TokoApp />
+    </StrictMode>,
+  )
+}
+void start()

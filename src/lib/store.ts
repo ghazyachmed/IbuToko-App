@@ -1,4 +1,5 @@
 import { buildSimulatedData, type SimulatedBase } from '@/data/simulasi'
+import { type AcosysBranchMeta, isAcosys, setDataSource } from './data-source'
 import type {
   AccountView,
   InvoiceView,
@@ -10,11 +11,18 @@ import type {
   TokoData,
 } from './toko-types'
 
-const KEYS = {
+const SIM_KEYS = {
   payments: 'toko-santri-simulasi-pembayaran-v1',
   prices: 'toko-santri-simulasi-info-harga-v1',
   sells: 'toko-santri-simulasi-harga-jual-v1',
 } as const
+/** Catatan di atas data ACOSYS disimpan terpisah agar tidak tercampur simulasi. */
+const ACOSYS_KEYS = {
+  payments: 'toko-santri-acosys-pembayaran-v1',
+  prices: 'toko-santri-acosys-info-harga-v1',
+  sells: 'toko-santri-acosys-harga-jual-v1',
+} as const
+const keys = () => (isAcosys() ? ACOSYS_KEYS : SIM_KEYS)
 
 /** Catatan yang dibuat pengguna di perangkat ini (mode simulasi). */
 export type LocalRecords = {
@@ -25,6 +33,54 @@ export type LocalRecords = {
 
 let base: SimulatedBase | null = null
 export const getBase = () => (base ??= buildSimulatedData())
+
+type AcosysSnapshot = SimulatedBase & {
+  meta: {
+    source: 'acosys'
+    asOf: string
+    exportedAt: string
+    branches: Record<string, AcosysBranchMeta>
+  }
+}
+
+function isSnapshot(value: unknown): value is AcosysSnapshot {
+  const v = value as AcosysSnapshot
+  return (
+    Boolean(v) &&
+    v.meta?.source === 'acosys' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(v.meta.asOf ?? '') &&
+    [v.products, v.invoices, v.payments, v.income, v.accounts].every(Array.isArray)
+  )
+}
+
+/**
+ * Dev server lokal saja: muat snapshot ACOSYS asli bila tersedia.
+ * Produksi tidak memanggil ini (dibuang saat build), jadi selalu simulasi.
+ */
+export async function loadDevSnapshot() {
+  try {
+    const response = await fetch('/__acosys/snapshot.json', { cache: 'no-store' })
+    if (!response.ok) return
+    const json: unknown = await response.json()
+    if (!isSnapshot(json)) return
+    base = {
+      generatedFor: json.meta.asOf,
+      products: json.products,
+      invoices: json.invoices,
+      payments: json.payments,
+      income: json.income,
+      accounts: json.accounts,
+    }
+    setDataSource({
+      kind: 'acosys',
+      asOf: json.meta.asOf,
+      exportedAt: json.meta.exportedAt,
+      branches: json.meta.branches,
+    })
+  } catch {
+    /* tidak ada snapshot → tetap data simulasi */
+  }
+}
 
 function readList<T>(key: string, valid: (item: T) => boolean): T[] {
   try {
@@ -40,15 +96,15 @@ function readList<T>(key: string, valid: (item: T) => boolean): T[] {
 export function loadLocalRecords(): LocalRecords {
   return {
     payments: readList<PaymentView>(
-      KEYS.payments,
+      keys().payments,
       (item) => typeof item.amount === 'number' && Boolean(item.invoiceId),
     ),
     prices: readList<PriceEntry>(
-      KEYS.prices,
+      keys().prices,
       (item) => typeof item.unitPrice === 'number' && Boolean(item.productKey),
     ),
     sells: readList<SellPriceEntry>(
-      KEYS.sells,
+      keys().sells,
       (item) => typeof item.sellPrice === 'number' && Boolean(item.productKey),
     ),
   }
@@ -56,9 +112,9 @@ export function loadLocalRecords(): LocalRecords {
 
 export function saveLocalRecords(records: LocalRecords) {
   try {
-    localStorage.setItem(KEYS.payments, JSON.stringify(records.payments))
-    localStorage.setItem(KEYS.prices, JSON.stringify(records.prices))
-    localStorage.setItem(KEYS.sells, JSON.stringify(records.sells))
+    localStorage.setItem(keys().payments, JSON.stringify(records.payments))
+    localStorage.setItem(keys().prices, JSON.stringify(records.prices))
+    localStorage.setItem(keys().sells, JSON.stringify(records.sells))
   } catch {
     /* penyimpanan perangkat tidak tersedia; catatan tetap tampil sampai halaman ditutup */
   }
@@ -106,7 +162,7 @@ function mergeProduct(product: ProductView, local: LocalRecords): ProductView {
   }
 }
 
-/** Gabungkan data simulasi dengan catatan yang dibuat di perangkat ini. */
+/** Gabungkan data dasar (simulasi atau snapshot ACOSYS) dengan catatan yang dibuat di perangkat ini. */
 export function composeData(local: LocalRecords): TokoData {
   const data = getBase()
   const knownInvoices = new Set(data.invoices.map((invoice) => invoice.id))

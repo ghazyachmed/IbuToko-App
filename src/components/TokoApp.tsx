@@ -1,6 +1,7 @@
 import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import kittyUrl from '@/assets/hello-kitty.png'
+import { dataLabel, isAcosys, referenceDate } from '@/lib/data-source'
 import { composeData, entryBasePrice, type LocalRecords, loadLocalRecords, saveLocalRecords } from '@/lib/store'
 import {
   type Answer,
@@ -697,7 +698,7 @@ function StoreRoot({ children }: { children: ReactNode }) {
       date: input.date,
       amount: Math.round(input.amount),
       method: input.method === 'bca' ? 'Transfer BCA' : input.method === 'bri' ? 'Transfer BRI' : 'Tunai',
-      proofName: `${input.proofName} (simulasi)`,
+      proofName: `${input.proofName} (${isAcosys() ? 'di HP ini' : 'simulasi'})`,
       proofUrl: null,
       acosysRecorded: input.acosysRecorded,
       simulated: true,
@@ -979,6 +980,8 @@ function PageHeader({ title, subtitle, back = '/app' }: { title: string; subtitl
 
 const supplierPath = (supplier: string) => `/app/buku-besar/supplier/${encodeURIComponent(supplier)}`
 const dayLabel = (date: string) => {
+  // Data ACOSYS adalah salinan per tanggal tertentu: tampilkan tanggal, bukan "Hari ini".
+  if (isAcosys()) return shortDate(date)
   const today = todayISO()
   const yesterday = new Date()
   yesterday.setDate(yesterday.getDate() - 1)
@@ -1025,7 +1028,7 @@ function Ledger() {
   const openTotal = branchInvoices.reduce((sum, invoice) => sum + invoice.remainingBalance, 0)
   return (
     <main className="page inner">
-      <PageHeader title="Buku Besar" subtitle={`${branch} • Data simulasi`} />
+      <PageHeader title="Buku Besar" subtitle={`${branch} • ${dataLabel(branch)}`} />
       <section>
         <div className="summary">
           <span>
@@ -1171,7 +1174,7 @@ function InvoiceDetail() {
     <main className="page inner">
       <PageHeader
         title={invoice.number}
-        subtitle={`${invoice.supplier} • Data simulasi`}
+        subtitle={`${invoice.supplier} • ${dataLabel(invoice.branch)}`}
         back={supplierPath(invoice.supplier)}
       />
       <section>
@@ -1252,7 +1255,11 @@ function InvoiceDetail() {
           onSaved={() => {
             setShowPayment(false)
             haptic()
-            setToast('Pembayaran simulasi tersimpan di perangkat ini dan muncul di Buku Uang.')
+            setToast(
+              isAcosys()
+                ? 'Pembayaran tersimpan di HP ini (belum masuk ACOSYS) dan muncul di Buku Uang.'
+                : 'Pembayaran simulasi tersimpan di perangkat ini dan muncul di Buku Uang.',
+            )
           }}
         />
       )}{' '}
@@ -1391,7 +1398,9 @@ function PaymentModal({
           </span>
         </label>
         <AcosysChoice value={acosys} onChange={setAcosys} />
-        <p className="info-note">Simulasi: hanya tersimpan di HP ini, bukti tidak diunggah.</p>
+        <p className="info-note">
+          {isAcosys() ? 'Hanya tersimpan di HP ini' : 'Simulasi: hanya tersimpan di HP ini'}, bukti tidak diunggah.
+        </p>
         {error && <p className="form-error">{error}</p>}
         <button className="primary" type="submit">
           Simpan Pembayaran
@@ -1405,14 +1414,19 @@ function PaymentModal({
 function CashBook() {
   const { branch, payments, invoices, customerIncome } = useStore()
   const [filter, setFilter] = useState<'Semua' | 'Masuk' | 'Keluar'>('Semua')
-  const month = todayISO().slice(0, 7)
+  const month = referenceDate(branch).slice(0, 7)
   const rows = [
     ...customerIncome
       .filter((item) => item.branch === branch)
       .map((item) => ({
         id: item.id,
         date: item.date,
-        title: item.method === 'QRIS' ? 'QRIS pelanggan' : 'Transfer pelanggan',
+        title:
+          item.method === 'QRIS'
+            ? 'QRIS pelanggan'
+            : item.method === 'Transfer'
+              ? 'Transfer pelanggan'
+              : item.customer,
         detail: '',
         amount: item.amount,
         type: 'in' as const,
@@ -1430,7 +1444,7 @@ function CashBook() {
           detail: `${payment.method} • ${invoice.number.replace(/-/g, '‑')}`,
           amount: payment.amount,
           type: 'out' as const,
-          source: invoice.number,
+          source: invoice.id,
         }
       }),
   ].sort((a, b) => b.date.localeCompare(a.date) || (a.type === b.type ? 0 : a.type === 'in' ? -1 : 1))
@@ -1440,7 +1454,7 @@ function CashBook() {
   const days = [...new Set(shown.map((row) => row.date))]
   return (
     <main className="page inner">
-      <PageHeader title="Buku Uang" subtitle={`${branch} • Data simulasi`} />
+      <PageHeader title="Buku Uang" subtitle={`${branch} • ${dataLabel(branch)}`} />
       <section>
         <div className="summary">
           <span>
@@ -1471,7 +1485,7 @@ function CashBook() {
                     <div>
                       <b>{item.title}</b>
                       {item.detail && <small>{item.detail}</small>}
-                      {item.source && <Link to={`/app/buku-besar/${item.source}`}>Lihat nota</Link>}
+                      {item.source && <Link to={`/app/buku-besar/${encodeURIComponent(item.source)}`}>Lihat nota</Link>}
                     </div>
                     <strong className={item.type}>
                       {item.type === 'in' ? '+' : '−'}
@@ -1604,7 +1618,7 @@ function AskData() {
 
   return (
     <main className="page inner ask-page">
-      <PageHeader title="Tanya & Catat" subtitle={`${branch} • Data simulasi`} />
+      <PageHeader title="Tanya & Catat" subtitle={`${branch} • ${dataLabel(branch)}`} />
       <section className="ask-panel">
         {!chat.length && (
           <div className="ask-intro">

@@ -339,6 +339,9 @@ Status: ✅ ada di v1 (simulasi) · 🟡 sebagian · 🔜 belum (Fase 2+)
 | 22 Nov 2026 | Harga Barang tetap di Tanya & Catat. Chatbot: aturan → cache → server → AI |
 | 22 Nov 2026 | PRD dilengkapi dari catatan Ibu: kolom Buku Besar, daftar fitur F1–F21, pemetaan pertanyaan, lampiran catatan asli |
 | 22 Nov 2026 | Tombol pasang: baris "Pasang Aplikasi" di bawah header (bukan ikon). Android/komputer: 1x ketuk langsung dialog Chrome tanpa pop-up; kalau Chrome belum siap, pop-up hanya berisi tombol "Pasang sekarang" yang aktif sendiri, langkah lewat menu ⋮ dilipat dan baru terbuka bila setelah 8 detik belum bisa. iPhone tetap langkah bergambar (Apple tidak mengizinkan pasang langsung). Disembunyikan bila sudah terpasang |
+| 29 Nov 2026 | Database ACOSYS diperiksa: MySQL 4.1 (MyISAM) di Lenovo, Gading & Palur = database terpisah. Laporan: `docs/acosys-temuan.md` |
+| 29 Nov 2026 | Impor data asli ACOSYS tahap 1: snapshot JSON dari salinan (bukan produksi), hanya dimuat dev server lokal dari luar repo. Situs online tetap simulasi sampai ada login + database (D1) |
+| 29 Nov 2026 | Stok minus dari ACOSYS ditampilkan "Perlu dicek", tidak dihitung sebagai harus beli (Palur 303 barang minus karena pembelian tidak lengkap dicatat) |
 
 ---
 

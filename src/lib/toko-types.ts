@@ -27,8 +27,8 @@ export type InvoiceView = {
   /** Tanggal-tanggal pembayaran (diisi setelah transfer). */
   paidDates: string[]
   items: InvoiceItem[]
-  /** Selalu true: seluruh nota di aplikasi ini adalah data simulasi. */
-  simulated: true
+  /** true = data simulasi; false = salinan data asli ACOSYS (dev lokal saja). */
+  simulated: boolean
 }
 
 export type PaymentView = {
@@ -41,7 +41,7 @@ export type PaymentView = {
   proofName: string
   proofUrl: string | null
   acosysRecorded: boolean
-  simulated: true
+  simulated: boolean
   /** true jika dicatat pengguna di perangkat ini (localStorage). */
   local?: boolean
 }
@@ -55,7 +55,7 @@ export type IncomeView = {
   amount: number
   reference: string
   accountId: string
-  simulated: true
+  simulated: boolean
 }
 
 export type AccountView = {
@@ -64,7 +64,7 @@ export type AccountView = {
   name: string
   openingBalance: number
   balance: number
-  simulated: true
+  simulated: boolean
 }
 
 export type PurchaseRecord = {
@@ -124,7 +124,7 @@ export type StockMovement = {
   baseQuantity: number
   reference: string
   supplier?: string
-  simulated: true
+  simulated: boolean
 }
 
 export type StockStatus = 'Habis' | 'Hampir habis' | 'Aman'
@@ -158,7 +158,9 @@ export type ProductView = {
   /** Riwayat harga beli (nota + info harga), terbaru lebih dulu. */
   history: PurchaseRecord[]
   movements: StockMovement[]
-  simulated: true
+  /** Hanya data ACOSYS: hitungan stok asli bila negatif (stock ditampilkan 0). */
+  stockRaw?: number
+  simulated: boolean
 }
 
 export type TokoData = {

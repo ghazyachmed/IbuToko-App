@@ -25,8 +25,10 @@ pnpm preview
 
 ## Deploy (Cloudflare Worker `ibutoko-app`)
 
-Push ke `main` → Workers Builds menjalankan `npx wrangler deploy`; `[build] command`
-di `wrangler.toml` membangun PWA dulu (`npm run build`). Dari Mac juga bisa: `npx wrangler deploy`.
+Push ke `main` → Workers Builds (sudah terhubung ke GitHub) menjalankan `npx wrangler deploy`;
+`[build] command` di `wrangler.toml` menjalankan `npm run build` (typecheck + tes + build +
+prerender) dulu. Live ±1 menit setelah push; tes gagal = tidak ter-deploy. Migrasi D1 baru
+tetap dijalankan sekali secara manual: `npx wrangler d1 migrations apply toko-santri --remote`.
 
 - `dist/` dilayani sebagai Workers Assets (mode SPA, `public/_headers` berlaku).
 - Hanya `/api/*` yang menjalankan `worker/index.ts` (login + data dari D1).
@@ -51,7 +53,8 @@ npx wrangler d1 execute toko-santri --remote --file ~/Ghazy/ACOSYS-Data/snapshot
 | ACOSYS (Gading & Palur) | tabel `acosys_*` (diganti utuh) | salin folder database terbaru dari Lenovo → `scripts/sync_acosys.sh --gading <folder> --palur <folder>` |
 | Catatan Ibu dari WA, pembayaran, harga jual (tidak ada di ACOSYS) | tabel `app_record` | dicatat di app (Tanya & Catat / Sudah Bayar) setelah masuk; divalidasi Worker |
 
-Sinkron ACOSYS tidak pernah menghapus `app_record`.
+Sinkron ACOSYS tidak pernah menghapus `app_record`. Rencana sinkron otomatis
+(tanpa Mac): `docs/sinkron-otomatis.md`.
 
 ### Pembatas Free Tier (`worker/limits.ts`, `wrangler.toml`)
 

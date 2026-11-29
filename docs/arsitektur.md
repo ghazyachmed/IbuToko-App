@@ -82,6 +82,23 @@ Responsibility (pemeriksaan rute), Outbox (pengiriman andal).
 | 6 | **Data asli tidak disimpan di HP** | Cache offline data | HP hilang ≠ data bocor. Offline = tampil simulasi berlabel | Ibu butuh membuka data tanpa sinyal |
 | 7 | **Respons data sebagai teks jadi** | Parse + stringify | Batas CPU 10 ms Free plan; 3 MB JSON di-parse ulang akan melewatinya | Pindah ke paket berbayar |
 
+## 3b. Alur deploy (otomatis)
+
+```text
+git push ke main
+  → Cloudflare Workers Builds (terhubung ke GitHub ghazyachmed/IbuToko-App, branch produksi: main)
+  → npm run build  = tsc  +  43 tes Vitest  +  vite build  +  prerender (+ CSS penting)
+  → npx wrangler deploy  (Worker + aset statis + binding D1/AI/rate limit)
+  → live di ibu.urbacorp.biz.id ±1 menit setelah push
+```
+
+- Bila **satu tes gagal**, build berhenti dan versi lama tetap live.
+- Branch lain tidak pernah menjadi produksi; hanya `main`.
+- **Yang masih manual:** migrasi skema D1 baru (`migrations/000N_*.sql`)
+  dijalankan sekali dengan `npx wrangler d1 migrations apply toko-santri --remote`
+  **sebelum** push kode yang memakainya. Workers Builds tidak menjalankan migrasi.
+- Rollback: pilih versi sebelumnya di dashboard Workers → Deployments.
+
 ## 4. Evaluasi per atribut kualitas
 
 ### Scalability
@@ -126,7 +143,7 @@ dipakai bersama antar-isolate; (2) jalur pemilik sengaja menunggu data asli
 - **Gerbang kualitas**: 43 tes otomatis wajib lolos sebelum build/deploy.
 - **Pemulihan data**: D1 Time Travel (pemulihan ke titik waktu 7 hari, bawaan)
   + arsip snapshot terenkripsi di Google Drive.
-- **Kelemahan**: sinkron ACOSYS → D1 masih manual (lihat §7).
+- **Kelemahan**: sinkron ACOSYS → D1 masih manual (rencana otomatis: `docs/sinkron-otomatis.md`).
 
 ### Availability
 - Edge Cloudflare (SLA platform), tanpa server yang harus menyala; app tidak
@@ -207,7 +224,7 @@ Paket gratis tidak pernah ditagih; bila batas terlewati, permintaan ditolak
 | Langkah | Pemicu | Manfaat |
 |---|---|---|
 | Always Use HTTPS + Bot Fight Mode (dashboard) | Sekarang | Tutup celah MitM pertama kali buka |
-| Sinkron otomatis dari PC toko (user MySQL read-only + jadwal harian, kirim keluar via HTTPS) | Setelah izin pemilik untuk mengubah PC toko | Data selalu terbaru tanpa Mac |
+| Sinkron otomatis dari PC kasir → Worker → GitHub Actions → D1 (`docs/sinkron-otomatis.md`) | Setelah PC sumber dipastikan + izin pemilik + API token D1 | Data terbaru tiap pagi tanpa Mac |
 | R2 untuk foto nota/bukti bayar + OCR | Saat fitur foto nota dimulai | Bukti tersimpan aman, gratis s/d 10 GB |
 | Cloudflare Queues untuk OCR/AI berat | Bila ada pekerjaan > 10 ms CPU atau lonjakan | Kerja di latar, tidak menahan Ibu |
 | Cache API edge untuk `/api/data` | Bila pemakaian D1 baca mendekati 50% | Cache dipakai bersama antar-isolate |

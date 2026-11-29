@@ -1,0 +1,77 @@
+# Sinkron Otomatis ACOSYS → Cloud (rencana)
+
+Status 29 Nov 2026: **belum otomatis**. Data di D1 berasal dari salinan
+folder ACOSYS per 23/27 Okt 2026 yang dibawa manual (TeamViewer → Mac →
+`scripts/sync_acosys.sh`). Dokumen ini menjelaskan kenapa, dan rancangan
+terbaik agar data ACOSYS masuk ke cloud setiap malam **tanpa Mac menyala**.
+
+## 1. Kenapa belum bisa otomatis sekarang
+
+| Hambatan | Detail |
+|---|---|
+| Sumber data harian belum pasti | Database di Lenovo terakhir berubah 23–29 Okt 2026. Transaksi harian kemungkinan dicatat di PC kasir lain. Agen sinkron harus dipasang di PC yang benar-benar dipakai kasir. |
+| PC toko offline & tua | ACOSYS = MySQL 4.1 di Windows 7. Tidak boleh dibuka ke internet; hanya boleh **mengirim keluar**. |
+| Perlu mengubah PC toko | Butuh user MySQL khusus-baca + tugas terjadwal. Ini perubahan sistem produksi → wajib izin pemilik. |
+| Batas CPU Worker gratis (10 ms) | Mengolah ±30 MB data mentah tidak bisa di Worker gratis; perlu tempat olah lain. |
+
+Catatan dari app (WA Ibu, pembayaran, harga jual) **sudah** langsung ke cloud
+(D1 `app_record`) dan tidak bergantung pada sinkron ini.
+
+## 2. Rancangan yang direkomendasikan
+
+```mermaid
+flowchart LR
+  subgraph TOKO["PC kasir (Windows, offline)"]
+    AC[("ACOSYS<br/>MySQL 4.1")]
+    JOB["Tugas terjadwal 21.00<br/>user MySQL khusus-baca<br/>ekspor 365 hari terakhir (TSV)"]
+  end
+  W["Worker /api/sync/upload<br/>kunci SYNC_KEY (hanya-unggah)"]
+  IN[("D1 sync_inbox<br/>potongan mentah")]
+  GH["GitHub Actions 21.30<br/>MySQL 5.5 + skrip yang sama<br/>acosys_snapshot.py → acosys_to_d1.py"]
+  D1[("D1 acosys_*<br/>diganti utuh")]
+  APP["App Ibu<br/>data per malam tadi"]
+
+  AC --> JOB -->|HTTPS keluar| W --> IN
+  GH -->|ambil| IN
+  GH -->|wrangler d1 execute| D1 --> APP
+```
+
+1. **Di PC kasir** (sekali pasang, ±15 menit lewat TeamViewer):
+   - Buat user MySQL `sync_ro` dengan hak `SELECT` hanya pada tabel yang
+     dibutuhkan (tidak termasuk `pengguna`, `wewenang`, `customer`).
+   - Tugas terjadwal Windows tiap malam setelah toko tutup: `mysql.exe`
+     bawaan ACOSYS mengekspor baris 365 hari terakhir ke TSV, lalu dikirim
+     keluar lewat HTTPS dengan kunci `SYNC_KEY` (hanya boleh mengunggah,
+     tidak bisa membaca data apa pun).
+   - Tidak membuka port, tidak mengubah ACOSYS, tidak menyentuh transaksi.
+2. **Worker** menerima unggahan apa adanya (tanpa diolah, hemat CPU) ke tabel
+   `sync_inbox`, dengan batas ukuran, batas laju, dan kuota harian.
+3. **GitHub Actions** (gratis; ±3 menit/hari dari jatah 2.000 menit/bulan):
+   menyalakan MySQL 5.5 sementara, menjalankan skrip yang sama persis dengan
+   yang sudah teruji sekarang, lalu mengganti tabel `acosys_*` di D1. Catatan
+   app (`app_record`) tidak disentuh. Bila gagal, data lama tetap tampil dan
+   ada email gagal dari GitHub.
+4. **App** menampilkan "Data ACOSYS per <tanggal>" yang berganti tiap pagi.
+
+Biaya: Rp 0. Tulis D1 ±3.000 baris/malam (batas 100.000/hari).
+
+## 3. Yang dibutuhkan dari pemilik
+
+| # | Kebutuhan | Kenapa |
+|---|---|---|
+| 1 | Konfirmasi **PC mana** yang dipakai kasir mencatat penjualan harian (Gading & Palur) | Agen harus dipasang di PC yang datanya hidup |
+| 2 | **Izin** membuat user MySQL khusus-baca + tugas terjadwal di PC itu | Perubahan sistem produksi |
+| 3 | Satu **API token Cloudflare** (izin: D1 Edit saja) disimpan sebagai secret GitHub `CLOUDFLARE_API_TOKEN` | Agar GitHub Actions boleh menulis ke D1 |
+
+Setelah ketiganya ada, langkah teknis (endpoint unggah, workflow GitHub,
+skrip Windows, tes) dikerjakan dan diuji dulu dengan salinan, bukan data
+produksi.
+
+## 4. Alternatif yang ditolak
+
+| Alternatif | Alasan ditolak |
+|---|---|
+| Worker membaca MySQL toko langsung | Harus membuka MySQL 4.1 ke internet |
+| Google Drive desktop di PC toko | Tidak mendukung Windows 7 lagi |
+| Jadwal di Mac | Bergantung Mac menyala; bukan cloud |
+| Olah data di Worker | Batas CPU 10 ms (Free) tidak cukup untuk ±30 MB |

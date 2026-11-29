@@ -93,7 +93,12 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname.replace(/\/$/, '')
     if (!path.startsWith('/api/') && path !== '/api') return env.ASSETS.fetch(request)
-    const response = await api(request, env, path)
+    let response: Response
+    try {
+      response = await api(request, env, path)
+    } catch {
+      response = json({ error: 'server_error' }, 500)
+    }
     response.headers.set('Cache-Control', 'no-store')
     response.headers.set('X-Robots-Tag', 'noindex')
     return response

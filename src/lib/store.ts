@@ -106,8 +106,17 @@ export async function loadCloudData() {
   if (!session) return
   cloudSession = { configured: Boolean(session.configured), loggedIn: Boolean(session.loggedIn) }
   if (!cloudSession.loggedIn) return
-  const json = await fetchJson('/api/data', 15000)
-  if (isSnapshot(json)) applySnapshot(json)
+  const [json, records] = await Promise.all([fetchJson('/api/data', 15000), fetchJson('/api/records', 10000)])
+  if (!isSnapshot(json)) return
+  applySnapshot(json)
+  cloudMode = true
+  const r = records as Partial<LocalRecords> | null
+  cloudRecords = {
+    payments: Array.isArray(r?.payments) ? r.payments : [],
+    prices: Array.isArray(r?.prices) ? r.prices : [],
+    sells: Array.isArray(r?.sells) ? r.sells : [],
+  }
+  for (const item of [...cloudRecords.payments, ...cloudRecords.prices, ...cloudRecords.sells]) synced.add(item.id)
 }
 
 export async function cloudLogin(password: string): Promise<{ ok: boolean; error?: string }> {
@@ -146,7 +155,45 @@ function readList<T>(key: string, valid: (item: T) => boolean): T[] {
   }
 }
 
+/* ---------- catatan di cloud (pemilik sudah masuk) ---------- */
+
+let cloudMode = false
+let cloudRecords: LocalRecords = { payments: [], prices: [], sells: [] }
+const synced = new Set<string>()
+/** true bila catatan baru disimpan ke D1 (bukan ke HP). */
+export const isCloudMode = () => cloudMode
+
+type SyncListener = (message: string) => void
+const syncListeners = new Set<SyncListener>()
+export function onSyncError(listener: SyncListener) {
+  syncListeners.add(listener)
+  return () => {
+    syncListeners.delete(listener)
+  }
+}
+
+async function pushRecord(kind: 'payment' | 'price' | 'sell_price', record: { id: string }) {
+  synced.add(record.id)
+  try {
+    const response = await fetch('/api/records', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, record }),
+    })
+    if (response.ok) return
+    const body = (await response.json().catch(() => ({}))) as { message?: string }
+    synced.delete(record.id)
+    syncListeners.forEach((listener) => listener(body.message ?? 'Catatan belum tersimpan di server.'))
+  } catch {
+    synced.delete(record.id)
+    syncListeners.forEach((listener) => listener('Tidak ada internet. Catatan belum tersimpan di server.'))
+  }
+}
+
 export function loadLocalRecords(): LocalRecords {
+  if (cloudMode)
+    return { payments: [...cloudRecords.payments], prices: [...cloudRecords.prices], sells: [...cloudRecords.sells] }
   return {
     payments: readList<PaymentView>(
       keys().payments,
@@ -164,6 +211,14 @@ export function loadLocalRecords(): LocalRecords {
 }
 
 export function saveLocalRecords(records: LocalRecords) {
+  if (cloudMode) {
+    // Kirim hanya catatan yang belum ada di server. Data asli tidak disimpan di HP.
+    records.payments.filter((item) => !synced.has(item.id)).forEach((item) => void pushRecord('payment', item))
+    records.prices.filter((item) => !synced.has(item.id)).forEach((item) => void pushRecord('price', item))
+    records.sells.filter((item) => !synced.has(item.id)).forEach((item) => void pushRecord('sell_price', item))
+    cloudRecords = records
+    return
+  }
   try {
     localStorage.setItem(keys().payments, JSON.stringify(records.payments))
     localStorage.setItem(keys().prices, JSON.stringify(records.prices))

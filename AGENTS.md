@@ -2,7 +2,7 @@
 
 Mobile-first PWA for the Gading and Palur shops. React 19 + Vite 8 + TypeScript,
 Tailwind CSS v4 (via `@tailwindcss/vite`) plus the hand-written styles in
-`src/styles/styles.css`. Cloudflare Worker `ibutoko-app` (static assets + `/api` + D1), deployed from `main`.
+`src/styles/styles.css`. Cloudflare Worker `ibutoko-app` (static assets + `/api` + D1), deployed with `npx wrangler deploy`.
 
 **Read `docs/PRD.md` first** for the product requirements, the owner's glossary
 and workflow, business rules, and the Phase 2 plan (database, login, AI chatbot,
@@ -41,11 +41,16 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
 - Visitors who are not logged in see only simulated data (`simulated: true`),
   clearly labelled. The owner logs in at `/masuk`; then the app loads ACOSYS
   data from Cloudflare D1 via `/api/data` (Worker in `worker/`, config in
-  `wrangler.toml`, deployed by Workers Builds from `main`). Every `/api` data
+  `wrangler.toml`, deployed with `pnpm run build && npx wrangler deploy`). Every `/api` data
   route requires the signed session cookie; responses are `no-store`. Never
   store real data on the device or in the service worker cache.
 - `acosys_*` D1 tables are read-only copies replaced on each sync; new records
-  from the app go to `app_record`. Never write to ACOSYS production.
+  from the app go to `app_record` (POST `/api/records`, validated in the
+  Worker, incl. sell price ≥ latest buy price). Never write to ACOSYS production.
+- Stay inside the Cloudflare Free plan: keep `/api` behind the rate limits and
+  daily budgets in `worker/limits.ts`, keep `/api/data` as raw-text assembly
+  with the memory cache (10 ms CPU limit), and never route static files through
+  the Worker. Update the README limits table when budgets change.
 - Real ACOSYS data (`simulated: false`) exists ONLY as a local snapshot outside
   the repo (`~/Ghazy/ACOSYS-Data/snapshot/acosys-snapshot.json`, made by
   `python3 -I scripts/acosys_snapshot.py` from the isolated Docker restore). The

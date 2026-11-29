@@ -3,12 +3,19 @@
 // menolak semua akses data, dan app tetap menampilkan simulasi.
 
 export type D1Result<T> = { results: T[] }
-export type D1Stmt = { bind(...values: unknown[]): D1Stmt; all<T = Record<string, unknown>>(): Promise<D1Result<T>> }
+export type D1Stmt = {
+  bind(...values: unknown[]): D1Stmt
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>
+  run(): Promise<unknown>
+}
+export type RateLimiter = { limit(options: { key: string }): Promise<{ success: boolean }> }
 export type D1 = { prepare(sql: string): D1Stmt; batch(stmts: D1Stmt[]): Promise<D1Result<unknown>[]> }
 
 export interface Env {
   DB: D1
   ASSETS: { fetch(request: Request): Promise<Response> }
+  LOGIN_LIMIT?: RateLimiter
+  API_LIMIT?: RateLimiter
   APP_PASSWORD?: string
   SESSION_SECRET?: string
 }

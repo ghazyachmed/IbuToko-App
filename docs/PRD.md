@@ -343,6 +343,7 @@ Status: ✅ ada di v1 (simulasi) · 🟡 sebagian · 🔜 belum (Fase 2+)
 | 29 Nov 2026 | Impor data asli ACOSYS tahap 1: snapshot JSON dari salinan (bukan produksi), hanya dimuat dev server lokal dari luar repo. Situs online tetap simulasi sampai ada login + database (D1) |
 | 29 Nov 2026 | Stok minus dari ACOSYS ditampilkan "Perlu dicek", tidak dihitung sebagai harus beli (Palur 303 barang minus karena pembelian tidak lengkap dicatat) |
 | 29 Nov 2026 | Cloud DB: Cloudflare D1 `toko-santri` (APAC) + Worker `/api` dengan login pemilik (cookie HMAC). Data ACOSYS online hanya setelah masuk; pengunjung lain tetap simulasi |
+| 29 Nov 2026 | Catatan baru (WA Ibu, pembayaran, harga jual) disimpan di D1 `app_record` saat pemilik masuk; ACOSYS disinkron ulang dengan `scripts/sync_acosys.sh`. Pembatas Free Tier: rate limit per IP + kuota harian `api_usage` |
 
 ---
 

@@ -25,12 +25,12 @@ pnpm preview
 
 ## Deploy (Cloudflare Worker `ibutoko-app`)
 
-Push ke `main` → Workers Builds menjalankan `pnpm run build` lalu `wrangler deploy`
-sesuai `wrangler.toml`:
+Deploy manual dari Mac (Worker ini belum terhubung ke Workers Builds):
+`pnpm run build && npx wrangler deploy` sesuai `wrangler.toml`:
 
 - `dist/` dilayani sebagai Workers Assets (mode SPA, `public/_headers` berlaku).
 - Hanya `/api/*` yang menjalankan `worker/index.ts` (login + data dari D1).
-- Domain: `ibu.urbacorp.biz.id`, `mvp-ibu.urbacorp.biz.id`.
+- Domain: `ibu.urbacorp.biz.id` (`mvp-ibu.urbacorp.biz.id` terdaftar tapi belum punya DNS).
 
 ### Database (Cloudflare D1 `toko-santri`)
 
@@ -43,6 +43,29 @@ python3 -I scripts/acosys_snapshot.py
 python3 -I scripts/acosys_to_d1.py
 npx wrangler d1 execute toko-santri --remote --file ~/Ghazy/ACOSYS-Data/snapshot/d1_import.sql
 ```
+
+### Pembaruan data
+
+| Sumber | Masuk ke | Cara |
+|---|---|---|
+| ACOSYS (Gading & Palur) | tabel `acosys_*` (diganti utuh) | salin folder database terbaru dari Lenovo → `scripts/sync_acosys.sh --gading <folder> --palur <folder>` |
+| Catatan Ibu dari WA, pembayaran, harga jual (tidak ada di ACOSYS) | tabel `app_record` | dicatat di app (Tanya & Catat / Sudah Bayar) setelah masuk; divalidasi Worker |
+
+Sinkron ACOSYS tidak pernah menghapus `app_record`.
+
+### Pembatas Free Tier (`worker/limits.ts`, `wrangler.toml`)
+
+| Batas Cloudflare gratis | Pengaman di app |
+|---|---|
+| Workers 100.000 request/hari | File statis tidak lewat Worker; `/api` dibatasi 60/menit per IP, login 5/menit per IP |
+| CPU 10 ms/request | `/api/data` disusun sebagai teks (tanpa parse) + cache memori 5 menit |
+| D1 5 juta baris dibaca/hari | Muat data penuh maks 1.200/hari (±3.000 baris/muat), daftar catatan maks 3.000/hari |
+| D1 100.000 baris ditulis/hari | Catatan baru maks 2.000/hari, body maks 8 KB; sinkron ACOSYS ±3.000 baris |
+| D1 5 GB | Data sekarang ±4 MB |
+
+Kuota harian dihitung di tabel `api_usage` dan reset 00:00 UTC (07.00 WIB). Bila
+habis, API menjawab 429 dengan pesan singkat. Paket gratis tidak pernah ditagih:
+bila batas Cloudflare terlewati, permintaan ditolak, bukan dibebankan biaya.
 
 ### Login pemilik
 

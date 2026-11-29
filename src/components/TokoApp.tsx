@@ -8,6 +8,8 @@ import {
   composeData,
   entryBasePrice,
   getCloudSession,
+  isCloudMode,
+  onSyncError,
   type LocalRecords,
   loadLocalRecords,
   saveLocalRecords,
@@ -677,6 +679,8 @@ function StoreRoot({ children }: { children: ReactNode }) {
   })
   const [local, setLocal] = useState<LocalRecords>(() => loadLocalRecords())
   const data = useMemo(() => composeData(local), [local])
+  // Mode cloud: catatan dikirim ke server; beri tahu bila gagal tersimpan.
+  useEffect(() => onSyncError((message) => window.alert(message)), [])
 
   function setBranch(value: Branch | null) {
     writeStorage(BRANCH_KEY, value)
@@ -707,7 +711,7 @@ function StoreRoot({ children }: { children: ReactNode }) {
       date: input.date,
       amount: Math.round(input.amount),
       method: input.method === 'bca' ? 'Transfer BCA' : input.method === 'bri' ? 'Transfer BRI' : 'Tunai',
-      proofName: `${input.proofName} (${isAcosys() ? 'di HP ini' : 'simulasi'})`,
+      proofName: `${input.proofName} (${isCloudMode() ? 'dicatat di app' : isAcosys() ? 'di HP ini' : 'simulasi'})`,
       proofUrl: null,
       acosysRecorded: input.acosysRecorded,
       simulated: true,
@@ -1333,7 +1337,9 @@ function InvoiceDetail() {
             setShowPayment(false)
             haptic()
             setToast(
-              isAcosys()
+              isCloudMode()
+                ? 'Pembayaran tersimpan di server dan muncul di Buku Uang.'
+                : isAcosys()
                 ? 'Pembayaran tersimpan di HP ini (belum masuk ACOSYS) dan muncul di Buku Uang.'
                 : 'Pembayaran simulasi tersimpan di perangkat ini dan muncul di Buku Uang.',
             )
@@ -1423,7 +1429,7 @@ function PaymentModal({
       <form className="payment-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="modal-head">
           <div>
-            <small>KONFIRMASI PEMBAYARAN • SIMULASI</small>
+            <small>KONFIRMASI PEMBAYARAN{isAcosys() ? '' : ' • SIMULASI'}</small>
             <h2>{invoice.supplier}</h2>
             <p>
               {invoice.number} • Sisa {rupiah(remaining)}
@@ -1476,7 +1482,12 @@ function PaymentModal({
         </label>
         <AcosysChoice value={acosys} onChange={setAcosys} />
         <p className="info-note">
-          {isAcosys() ? 'Hanya tersimpan di HP ini' : 'Simulasi: hanya tersimpan di HP ini'}, bukti tidak diunggah.
+          {isCloudMode()
+            ? 'Tersimpan di server'
+            : isAcosys()
+              ? 'Hanya tersimpan di HP ini'
+              : 'Simulasi: hanya tersimpan di HP ini'}
+          , bukti tidak diunggah.
         </p>
         {error && <p className="form-error">{error}</p>}
         <button className="primary" type="submit">

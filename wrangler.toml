@@ -16,6 +16,23 @@ database_name = "toko-santri"
 database_id = "64389db1-b763-4bb3-90ea-7713ca05ec5e"
 migrations_dir = "migrations"
 
+# Rate limit per IP per lokasi (gratis, tidak memakai D1). Kuota harian ada di worker/limits.ts.
+[[ratelimits]]
+name = "LOGIN_LIMIT"
+namespace_id = "41001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+[[ratelimits]]
+name = "API_LIMIT"
+namespace_id = "41002"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
 # Secrets (set with `wrangler secret put`, never in this file):
 #   SESSION_SECRET – random, signs the login cookie
 #   APP_PASSWORD   – owner password, set by the owner

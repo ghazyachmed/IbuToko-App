@@ -1,4 +1,6 @@
 import { buildSimulatedData, type SimulatedBase } from '@/data/simulasi'
+import { Outbox } from './outbox'
+import { TokenBucket } from './rate'
 import { type AcosysBranchMeta, isAcosys, setDataSource } from './data-source'
 import type {
   AccountView,
@@ -203,23 +205,48 @@ export function onSyncError(listener: SyncListener) {
   }
 }
 
-async function pushRecord(kind: 'payment' | 'price' | 'sell_price', record: { id: string }) {
+type Outgoing = { kind: 'payment' | 'price' | 'sell_price'; record: { id: string } }
+
+/**
+ * Antrian kirim: satu per satu dan berurutan (leaky bucket), mengulang saat
+ * jaringan gagal, dan memberi tahu bila server menolak. Jadi catatan Ibu tidak
+ * hilang walau sinyal jelek, dan server tidak dibanjiri.
+ */
+const outbox = new Outbox<Outgoing>(
+  async ({ kind, record }) => {
+    try {
+      const response = await fetch('/api/records', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, record }),
+      })
+      if (response.ok) return 'ok'
+      if (response.status >= 500 || response.status === 429) return 'retry'
+      const body = (await response.json().catch(() => ({}))) as { message?: string }
+      pendingReason.set(record.id, body.message ?? 'Catatan ditolak server.')
+      return 'reject'
+    } catch {
+      return 'retry'
+    }
+  },
+  {
+    onDrop: (item, reason) => {
+      synced.delete(item.record.id)
+      const message =
+        reason === 'reject'
+          ? (pendingReason.get(item.record.id) ?? 'Catatan ditolak server.')
+          : 'Belum tersimpan ke server (sinyal jelek). Coba lagi nanti.'
+      pendingReason.delete(item.record.id)
+      syncListeners.forEach((listener) => listener(message))
+    },
+  },
+)
+const pendingReason = new Map<string, string>()
+
+function pushRecord(kind: Outgoing['kind'], record: { id: string }) {
   synced.add(record.id)
-  try {
-    const response = await fetch('/api/records', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, record }),
-    })
-    if (response.ok) return
-    const body = (await response.json().catch(() => ({}))) as { message?: string }
-    synced.delete(record.id)
-    syncListeners.forEach((listener) => listener(body.message ?? 'Catatan belum tersimpan di server.'))
-  } catch {
-    synced.delete(record.id)
-    syncListeners.forEach((listener) => listener('Tidak ada internet. Catatan belum tersimpan di server.'))
-  }
+  outbox.push({ kind, record })
 }
 
 export function loadLocalRecords(): LocalRecords {
@@ -353,8 +380,12 @@ export function composeData(local: LocalRecords): TokoData {
 }
 
 /** Minta AI menerjemahkan kalimat bebas (hanya teks percakapan yang dikirim). */
+// Rem AI di HP: ledakan 5, isi ulang 1 per 12 detik (hemat kuota harian server).
+const aiBucket = new TokenBucket(5, 1 / 12)
+export const aiThrottled = () => aiBucket.available() === 0
+
 export async function askAiIntent(question: string, context: Array<{ role: 'user' | 'bot'; text: string }>) {
-  if (!cloudMode) return null
+  if (!cloudMode || !aiBucket.take()) return null
   try {
     const response = await fetch('/api/ask', {
       method: 'POST',

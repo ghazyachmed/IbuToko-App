@@ -3,6 +3,8 @@
 name = "ibutoko-app"
 main = "worker/index.ts"
 compatibility_date = "2026-11-19"
+# Hanya domain resmi (ibu.urbacorp.biz.id). Tutup alamat *.workers.dev.
+workers_dev = false
 
 # Workers Builds only runs `npx wrangler deploy`; build the PWA first.
 [build]

@@ -1,3 +1,7 @@
+import { json } from './http'
+
+export { json }
+
 // Login sederhana untuk pemilik toko: satu kata sandi (secret APP_PASSWORD) dan
 // cookie sesi bertanda tangan HMAC (secret SESSION_SECRET). Tanpa secret → API
 // menolak semua akses data, dan app tetap menampilkan simulasi.
@@ -32,13 +36,6 @@ export const passwordSet = (env: Env) => Boolean(env.APP_PASSWORD && env.APP_PAS
 export const linkSet = (env: Env) => Boolean(env.ACCESS_KEY && env.ACCESS_KEY.length >= 32)
 export const configured = (env: Env) =>
   Boolean(env.SESSION_SECRET && env.SESSION_SECRET.length >= 32 && (passwordSet(env) || linkSet(env)))
-
-export function json(data: unknown, status = 200, headers: Record<string, string> = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
-  })
-}
 
 async function hmac(secret: string, message: string) {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])

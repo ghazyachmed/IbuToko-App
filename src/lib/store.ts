@@ -97,23 +97,56 @@ export async function loadDevSnapshot() {
 export type CloudSession = { configured: boolean; password: boolean; loggedIn: boolean }
 let cloudSession: CloudSession = { configured: false, password: false, loggedIn: false }
 export const getCloudSession = () => cloudSession
+const sessionListeners = new Set<() => void>()
+/** Untuk useSyncExternalStore: tampilan ikut berubah saat status sesi datang. */
+export function subscribeSession(listener: () => void) {
+  sessionListeners.add(listener)
+  return () => {
+    sessionListeners.delete(listener)
+  }
+}
+
+/**
+ * Penanda kecil "HP ini milik pemilik" (isi hanya "1", bukan data). Dengan ini
+ * app tahu harus menunggu data asli sebelum tampil; pengunjung lain langsung
+ * tampil tanpa menunggu server (LCP lebih cepat).
+ */
+const OWNER_HINT = 'toko-santri-pemilik'
+function setOwnerHint(on: boolean) {
+  try {
+    if (on) localStorage.setItem(OWNER_HINT, '1')
+    else localStorage.removeItem(OWNER_HINT)
+  } catch {
+    /* penyimpanan tidak tersedia: tetap jalan, hanya lebih lambat */
+  }
+}
+export function hasOwnerHint() {
+  try {
+    return localStorage.getItem(OWNER_HINT) === '1'
+  } catch {
+    return false
+  }
+}
 
 /**
  * Produksi: bila pemilik sudah masuk, ambil data ACOSYS dari D1 lewat /api/data.
  * Tidak masuk / offline / gagal → tetap data simulasi. Data asli tidak disimpan
  * di HP (tidak ke localStorage, tidak di-cache service worker).
  */
-export async function loadCloudData() {
+/** true = data asli berhasil dimuat. */
+export async function loadCloudData(): Promise<boolean> {
   const session = (await fetchJson('/api/session', 5000)) as CloudSession | null
-  if (!session) return
+  if (!session) return false
   cloudSession = {
     configured: Boolean(session.configured),
     password: Boolean(session.password),
     loggedIn: Boolean(session.loggedIn),
   }
-  if (!cloudSession.loggedIn) return
+  setOwnerHint(cloudSession.loggedIn)
+  sessionListeners.forEach((listener) => listener())
+  if (!cloudSession.loggedIn) return false
   const [json, records] = await Promise.all([fetchJson('/api/data', 15000), fetchJson('/api/records', 10000)])
-  if (!isSnapshot(json)) return
+  if (!isSnapshot(json)) return false
   applySnapshot(json)
   cloudMode = true
   const r = records as Partial<LocalRecords> | null
@@ -123,6 +156,7 @@ export async function loadCloudData() {
     sells: Array.isArray(r?.sells) ? r.sells : [],
   }
   for (const item of [...cloudRecords.payments, ...cloudRecords.prices, ...cloudRecords.sells]) synced.add(item.id)
+  return true
 }
 
 export async function cloudLogin(password: string): Promise<{ ok: boolean; error?: string }> {
@@ -133,7 +167,10 @@ export async function cloudLogin(password: string): Promise<{ ok: boolean; error
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password }),
     })
-    if (response.ok) return { ok: true }
+    if (response.ok) {
+      setOwnerHint(true)
+      return { ok: true }
+    }
     if (response.status === 401) return { ok: false, error: 'Kata sandi salah.' }
     if (response.status === 503) return { ok: false, error: 'Login belum disiapkan di server.' }
     return { ok: false, error: 'Gagal masuk. Coba lagi.' }
@@ -160,7 +197,10 @@ export async function cloudEnter(link: string): Promise<{ ok: boolean; error?: s
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key }),
     })
-    if (response.ok) return { ok: true }
+    if (response.ok) {
+      setOwnerHint(true)
+      return { ok: true }
+    }
     if (response.status === 401) return { ok: false, error: 'Link sudah tidak berlaku. Minta link baru.' }
     if (response.status === 429) return { ok: false, error: 'Terlalu sering. Coba lagi sebentar.' }
     return { ok: false, error: 'Gagal masuk. Coba lagi.' }
@@ -170,6 +210,7 @@ export async function cloudEnter(link: string): Promise<{ ok: boolean; error?: s
 }
 
 export async function cloudLogout() {
+  setOwnerHint(false)
   try {
     await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' })
   } catch {

@@ -30,8 +30,12 @@ const health: Handler = async ({ repo, url }) => {
 
 /** Link sekali ketuk dari WA: benar → cookie 1 tahun → Pilih Toko. */
 const enterByLink: Handler = async ({ request, env, url }) => {
-  const home = new URL('/pilih-toko', url).toString()
-  const redirect = (cookie?: string) => new Response(null, { status: 302, headers: { Location: home, ...(cookie ? { 'Set-Cookie': cookie } : {}) } })
+  // Berhasil → ?masuk=1 agar app langsung memuat data asli (lihat main.tsx).
+  const redirect = (cookie?: string) =>
+    new Response(null, {
+      status: 302,
+      headers: { Location: new URL(cookie ? '/pilih-toko?masuk=1' : '/pilih-toko', url).toString(), ...(cookie ? { 'Set-Cookie': cookie } : {}) },
+    })
   if (!configured(env)) return redirect()
   if (await overBudget(env, 'login')) return quotaReached()
   if (!(await accessKeyOk(env, (url.searchParams.get('k') ?? '').slice(0, 200)))) {

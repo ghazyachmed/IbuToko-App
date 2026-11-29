@@ -1,4 +1,14 @@
-import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  type FormEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { createPortal } from 'react-dom'
 import kittyUrl from '@/assets/hello-kitty.png'
 import { matchesQuery, searchTokens } from '@/lib/catalog'
@@ -16,6 +26,7 @@ import {
   type LocalRecords,
   loadLocalRecords,
   saveLocalRecords,
+  subscribeSession,
 } from '@/lib/store'
 import {
   type Answer,
@@ -906,7 +917,7 @@ function BranchPicker() {
 
 /** Di produksi: tautan kecil untuk pemilik masuk (data asli) atau keluar. */
 function DataAccessLink() {
-  const session = getCloudSession()
+  const session = useSyncExternalStore(subscribeSession, getCloudSession, getCloudSession)
   if (import.meta.env.DEV || !session.configured) return null
   if (session.loggedIn)
     return (

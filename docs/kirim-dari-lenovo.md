@@ -16,7 +16,7 @@ diolah (GitHub 22.00 WIB bila secret terpasang, atau dari Mac) ──▶ app Ibu
    `ibu.urbacorp.biz.id/masuk` → ketik kata sandi → Masuk. Sesi berlaku 30 hari
    di Chrome itu. (Kata sandi dipasang sekali oleh pemilik:
    `npx wrangler secret put APP_PASSWORD --name ibutoko-app`, minimal 8 huruf;
-   lebih pendek = diabaikan server.) Link dari WA tetap bisa dipakai di HP Ibu.
+   lebih pendek = diabaikan server.) Link masuk dari WA sudah dimatikan (30 Nov 2026).
 2. **Pengolah otomatis di GitHub** (agar kiriman diolah sendiri tiap malam):
    - Cloudflare → *My Profile → API Tokens → Create Token* → izin
      **Account · D1 · Edit** saja → salin token.

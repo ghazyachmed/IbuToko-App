@@ -3495,20 +3495,6 @@ a,
   outline: 2px solid var(--pink);
   outline-offset: 1px;
 }
-.login-alt {
-  width: min(100%, 320px);
-  margin-top: 18px;
-}
-.login-alt summary {
-  color: var(--muted);
-  font-size: 0.9375rem;
-  text-align: center;
-  text-decoration: underline;
-  cursor: pointer;
-}
-.login-alt .login-form {
-  margin-top: 10px;
-}
 .data-access {
   display: block;
   margin: 14px auto 0;

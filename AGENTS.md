@@ -56,7 +56,7 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
 
 - Visitors who are not logged in see only simulated data (`simulated: true`),
   clearly labelled. Ibu/Bapak get in with the password at `/masuk` (secret
-  `APP_PASSWORD`, ≥ 8 chars, shown first; no "pemilik" wording on screen) or a one-tap secret link
+  `APP_PASSWORD`, ≥ 8 chars; when set it is the only field on the page; no "pemilik" wording on screen) or a one-tap secret link
   (`/api/enter?k=…`, `scripts/make_access_link.sh`); then the app loads ACOSYS
   data from Cloudflare D1 via `/api/data` (Worker in `worker/`, config in
   `wrangler.toml`, deployed by Workers Builds on push to `main`; `[build]` runs `npm run build`). Every `/api` data

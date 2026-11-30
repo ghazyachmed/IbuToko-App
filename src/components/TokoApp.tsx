@@ -884,11 +884,10 @@ function DataAccessLink() {
 }
 
 /**
- * Halaman masuk pemilik. Bila kata sandi aktif (APP_PASSWORD), kolom sandi
- * tampil paling atas (mudah diketik, juga lewat TeamViewer di Lenovo) dan
- * tempel link dari WA dilipat di bawahnya. Tanpa sandi: hanya tempel link
- * (perlu untuk app di Layar Utama iPhone, yang menyimpan login terpisah dari
- * Safari). Setelah berhasil, app dimuat ulang.
+ * Halaman Masuk. Bila kata sandi aktif (APP_PASSWORD), hanya kolom kata sandi
+ * (mudah diketik di HP, app Layar Utama iPhone, dan lewat TeamViewer di
+ * Lenovo). Tanpa sandi: tempel link dari WA sebagai cadangan. Setelah
+ * berhasil, app dimuat ulang.
  */
 export function LoginPage() {
   const session = useSyncExternalStore(subscribeSession, getCloudSession, getCloudSession)
@@ -945,8 +944,8 @@ export function LoginPage() {
           Tempel dari salinan
         </button>
       )}
-      <button className={session.password ? 'data-access' : 'primary'} type="submit" disabled={busy}>
-        {busy ? 'Memeriksa…' : session.password ? 'Masuk dengan link' : 'Masuk'}
+      <button className="primary" type="submit" disabled={busy}>
+        {busy ? 'Memeriksa…' : 'Masuk'}
       </button>
     </form>
   )
@@ -974,7 +973,7 @@ export function LoginPage() {
             </button>
           </form>
         )}
-        {session.password ? <details className="login-alt"><summary>Masuk dengan link dari WA</summary>{linkForm}</details> : linkForm}
+        {!session.password && linkForm}
         {error && <p className="form-error">{error}</p>}
         <Link className="data-access" to="/pilih-toko">
           Kembali

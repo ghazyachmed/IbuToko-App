@@ -348,7 +348,7 @@ Status: ✅ ada di v1 (simulasi) · 🟡 sebagian · 🔜 belum (Fase 2+)
 | 29 Nov 2026 | Masuk pemilik tanpa sandi: link rahasia sekali ketuk dari WA (1 tahun, bisa diganti/dicabut). Situs noindex. Sandi tetap opsional |
 | 29 Nov 2026 | Transaksi harian ada di PC kasir tiap toko → sinkron otomatis per toko: agen Windows (baca-saja) → Worker inbox → GitHub Actions → D1, tiap malam. Sisi cloud selesai & teruji; menunggu pemasangan di 2 PC kasir |
 | 29 Nov 2026 | Tidak ada akses ke PC kasir → pembaruan **manual dari Lenovo** lewat halaman Kirim Data ACOSYS di Chrome (pilih folder salinan → Kirim; tanpa install, tanpa kunci di Lenovo). Agen otomatis PC kasir disimpan untuk nanti |
-| 30 Nov 2026 | Masuk dengan **kata sandi** (APP_PASSWORD, min. 8 huruf) jadi cara utama, karena link sulit disalin lewat TeamViewer; halaman Masuk menampilkan kolom sandi paling atas, link WA dilipat. Kata "pemilik" dihapus dari layar (yang memakai hanya Ibu & Bapak). Halaman Kirim Data diuji di Chrome 109 / Windows 7 Lenovo: tampil normal. Beranda desktop pendek (1366×768) dirapikan agar tetap satu layar |
+| 30 Nov 2026 | Masuk dengan **kata sandi** (APP_PASSWORD, min. 8 huruf) jadi cara utama, karena link sulit disalin lewat TeamViewer; halaman Masuk hanya menampilkan kolom kata sandi (pilihan tempel link WA dihapus; tempel link hanya muncul bila sandi belum dipasang). Kata "pemilik" dihapus dari layar (yang memakai hanya Ibu & Bapak). Halaman Kirim Data diuji di Chrome 109 / Windows 7 Lenovo: tampil normal. Beranda desktop pendek (1366×768) dirapikan agar tetap satu layar |
 
 ---
 

@@ -12,6 +12,8 @@ export const SYNC_TABLES = ['barang', 'jenisbarang', 'supplier', 'stock', 'pembe
 const EXTS = ['frm', 'MYD', 'MYI'] as const
 const BRANCH_PATTERN: Record<Branch, string> = { Gading: 'gad', Palur: 'palur' }
 const FRESH_MS = 10 * 60 * 1000
+/** Folder database AKTIF di datadir MySQL Lenovo (docs/acosys-temuan.md): jangan pernah dikirim langsung. */
+const ACTIVE_DB_FOLDERS = new Set(['toko_santri_gading', 'santri_palur'])
 const PART_SIZE = 800_000
 /** Byte yang dimiliki penuh (bukan view SharedArrayBuffer) — diterima Blob & crypto. */
 type Bytes = Uint8Array<ArrayBuffer>
@@ -28,6 +30,8 @@ export function checkFolder(all: File[], branch: Branch, now = Date.now()): Fold
   if (folders.length !== 1) return { ok: false, message: 'Pilih SATU folder salinan saja.' }
   const folder = folders[0]
   const name = folder.toLowerCase()
+  if (ACTIVE_DB_FOLDERS.has(name.trim()))
+    return { ok: false, message: `"${folder}" adalah database aktif ACOSYS. Pilih folder SALINANNYA (yang ada tanggalnya).` }
   const other = (Object.keys(BRANCH_PATTERN) as Branch[]).find((b) => b !== branch && name.includes(BRANCH_PATTERN[b]))
   if (!name.includes(BRANCH_PATTERN[branch]) || other)
     return { ok: false, message: `Folder "${folder}" bukan milik ${branch}. Data dua toko tidak boleh tercampur.` }

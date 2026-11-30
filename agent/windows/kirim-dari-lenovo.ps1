@@ -13,7 +13,7 @@ if (-not $branch) { Write-Host 'Pilihan tidak dikenal.'; exit 1 }
 
 # Hanya folder milik cabang yang dipilih (nama berisi "gad" / "palur"), terbaru dulu.
 $pattern = @{ 'Gading' = 'gad'; 'Palur' = 'palur' }[$branch]
-$folders = @(Get-ChildItem $DataDir | Where-Object { $_.PSIsContainer -and $_.Name.ToLower().Contains($pattern) -and (Test-Path (Join-Path $_.FullName 'penjualan.MYD')) } |
+$folders = @(Get-ChildItem $DataDir | Where-Object { $_.PSIsContainer -and $_.Name.ToLower().Contains($pattern) -and (@('toko_santri_gading', 'santri_palur') -notcontains $_.Name.ToLower().Trim()) -and (Test-Path (Join-Path $_.FullName 'penjualan.MYD')) } |
   Sort-Object { (Get-Item (Join-Path $_.FullName 'penjualan.MYD')).LastWriteTime } -Descending | Select-Object -First 10)
 if ($folders.Count -eq 0) { Write-Host "Tidak ada folder salinan $branch di $DataDir"; exit 1 }
 Write-Host ("Folder salinan {0}:" -f $branch)

@@ -30,6 +30,11 @@ describe('agen PowerShell (PC kasir, Windows 7)', () => {
     expect(agent).toMatch(/Test-FolderBranch \$Folder \$Branch/)
     expect(launcher).toMatch(/Name\.ToLower\(\)\.Contains\(\$pattern\)/)
   })
+  it('folder database aktif (toko_santri_gading, santri_palur) tidak pernah dikirim langsung', () => {
+    expect(agent).toMatch(/\$ActiveDbFolders = @\('toko_santri_gading', 'santri_palur'\)/)
+    expect(agent).toMatch(/\$ActiveDbFolders -contains \$leaf\.ToLower\(\)\.Trim\(\)\) \{ return \$false \}/)
+    expect(launcher).toMatch(/@\('toko_santri_gading', 'santri_palur'\) -notcontains \$_\.Name\.ToLower\(\)\.Trim\(\)/)
+  })
   it('hanya mengekspor 7 tabel yang dibutuhkan, tanpa tabel sandi/pelanggan', () => {
     expect(agent).toMatch(/barang jenisbarang supplier stock pembelian detailbeli/)
     expect(agent).not.toMatch(/pengguna|wewenang|customer/i)

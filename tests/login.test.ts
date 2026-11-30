@@ -12,14 +12,13 @@ const render = (password: boolean) => {
 }
 
 describe('halaman Masuk pemilik', () => {
-  it('kata sandi aktif: kolom sandi paling atas, link WA dilipat di bawahnya', () => {
+  it('kata sandi aktif: hanya kolom kata sandi, tanpa pilihan link WA', () => {
     const html = render(true)
     expect(html).toContain('Ketik kata sandi')
     expect(html).not.toMatch(/pemilik/i)
     expect(html).toContain('type="password"')
-    expect(html.indexOf('type="password"')).toBeLessThan(html.indexOf('type="url"'))
-    expect(html).toMatch(/<details[^>]*class="login-alt"/)
-    expect(html).toContain('Masuk dengan link dari WA')
+    expect(html).not.toContain('type="url"')
+    expect(html).not.toMatch(/link/i)
   })
 
   it('tanpa kata sandi: hanya tempel link (tidak ada kolom sandi)', () => {

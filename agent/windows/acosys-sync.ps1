@@ -24,8 +24,12 @@ if (-not (Get-Variable Branch -ErrorAction SilentlyContinue) -or @('Gading', 'Pa
 $Tables = @('barang', 'jenisbarang', 'supplier', 'stock', 'pembelian', 'detailbeli', 'penjualan')
 # Nama folder salinan harus menunjukkan cabangnya (mencegah data Palur terkirim sebagai Gading).
 $BranchPattern = @{ 'Gading' = 'gad'; 'Palur' = 'palur' }
+# Folder database AKTIF di datadir MySQL: tidak boleh dikirim langsung, pakai salinannya.
+$ActiveDbFolders = @('toko_santri_gading', 'santri_palur')
+
 function Test-FolderBranch([string]$Path, [string]$Name) {
   $leaf = Split-Path -Leaf $Path
+  if ($ActiveDbFolders -contains $leaf.ToLower().Trim()) { return $false }
   $mine = $leaf.ToLower().Contains($BranchPattern[$Name])
   $other = $BranchPattern.Keys | Where-Object { $_ -ne $Name } | Where-Object { $leaf.ToLower().Contains($BranchPattern[$_]) }
   return ($mine -and -not $other)

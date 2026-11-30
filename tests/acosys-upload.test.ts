@@ -36,9 +36,17 @@ describe('checkFolder (sebelum mengirim dari Lenovo)', () => {
     if (!out.ok) expect(out.message).toMatch(/stock\.MYD/)
   })
   it('menolak database aktif (file berubah < 10 menit)', () => {
-    const out = checkFolder(fakeFolder('toko_santri_gading', { fresh: 'penjualan.MYD' }), 'Gading', NOW)
+    const out = checkFolder(fakeFolder('toko_santri_gading011226', { fresh: 'penjualan.MYD' }), 'Gading', NOW)
     expect(out).toMatchObject({ ok: false })
     if (!out.ok) expect(out.message).toMatch(/aktif|dipakai/)
+  })
+  it('menolak folder database aktif ACOSYS walau sudah lama tidak berubah', () => {
+    for (const [folder, branch] of [['toko_santri_gading', 'Gading'], ['santri_palur', 'Palur'], ['Toko_Santri_Gading', 'Gading']] as const) {
+      const out = checkFolder(fakeFolder(folder), branch, NOW)
+      expect(out).toMatchObject({ ok: false })
+      if (!out.ok) expect(out.message).toMatch(/database aktif/)
+    }
+    expect(checkFolder(fakeFolder('santri_palur 271026 - Copy'), 'Palur', NOW).ok).toBe(true)
   })
   it('menolak bila memilih lebih dari satu folder sekaligus', () => {
     const files = [...fakeFolder('toko_santri_gading231026'), ...fakeFolder('toko_santri_gading010426')]

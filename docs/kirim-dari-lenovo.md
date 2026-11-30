@@ -65,8 +65,12 @@ dan memakai TLS lama di Windows 7. Pakai hanya bila Chrome tidak bisa.
 
 ## Catatan
 
-- Diuji: logika halaman (8 tes), kiriman **folder salinan asli** → hasil di D1
-  **identik 100%** dengan acuan (738 barang Gading), tampilan halaman di
-  browser. Belum dicoba langsung di **Chrome 109 / Windows 7** Lenovo; semua
-  fitur yang dipakai (pilih folder, kompres, SHA-256) didukung Chrome versi itu.
+- **Dijalankan sungguhan 30 Nov 2026 di Chrome 109 / Windows 7 Lenovo** (lewat
+  TeamViewer): masuk dengan kata sandi → Gading `toko_santri_gading231026`
+  (8 bagian) dan Palur `santri_palur 271026 - Copy` (6 bagian) terkirim →
+  diolah → D1 **identik 100%** dengan sebelumnya (barang 1391, nota 428,
+  pembayaran 413, pemasukan 555). Chrome menanyakan "Upload N files to this
+  site?" → *Upload*: itu hanya izin membaca folder; yang dikirim tetap 21 file.
+- Folder `toko_santri_gading` dan `santri_palur` di `E:\data_acosys` adalah
+  **database aktif** (datadir MySQL) — jangan dipilih; pakai folder salinannya.
 - Mengirim satu toko ±27 MB → ±4,4 MB terkompres, 8 bagian; aman di batas gratis.

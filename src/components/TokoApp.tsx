@@ -1530,7 +1530,10 @@ function CashBook() {
   const rows = [
     ...customerIncome
       .filter((item) => item.branch === branch)
-      .map((item) => ({
+      .map((item) => {
+        // "Penjualan toko (13 nota)" → judul pendek + "13 nota" di baris kedua (muat di HP kecil).
+        const notes = item.customer.match(/^(.*?)\s*\((\d+ nota)\)$/)
+        return {
         id: item.id,
         date: item.date,
         title:
@@ -1538,12 +1541,13 @@ function CashBook() {
             ? 'QRIS pelanggan'
             : item.method === 'Transfer'
               ? 'Transfer pelanggan'
-              : item.customer,
-        detail: '',
+              : notes ? notes[1].replace(/\s+toko$/i, '') : item.customer,
+        detail: notes?.[2] ?? '',
         amount: item.amount,
         type: 'in' as const,
         source: '',
-      })),
+        }
+      }),
     ...payments
       .filter((payment) => payment.branch === branch)
       .map((payment) => {

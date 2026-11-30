@@ -12,9 +12,11 @@ Lenovo Chrome ──"Kirim Data ACOSYS"──▶ cloud (inbox)
 
 ## Sekali saja (persiapan)
 
-1. **Masuk sebagai pemilik di Chrome Lenovo.** Buka situs
-   `ibu.urbacorp.biz.id`, lalu Pilih Toko → "Pemilik? Masuk dengan link dari WA"
-   → tempel link pemilik → Masuk. Sesi berlaku 1 tahun di Chrome itu.
+1. **Masuk di Chrome Lenovo dengan kata sandi.** Buka
+   `ibu.urbacorp.biz.id/masuk` → ketik kata sandi → Masuk. Sesi berlaku 30 hari
+   di Chrome itu. (Kata sandi dipasang sekali oleh pemilik:
+   `npx wrangler secret put APP_PASSWORD --name ibutoko-app`, minimal 8 huruf;
+   lebih pendek = diabaikan server.) Link dari WA tetap bisa dipakai di HP Ibu.
 2. **Pengolah otomatis di GitHub** (agar kiriman diolah sendiri tiap malam):
    - Cloudflare → *My Profile → API Tokens → Create Token* → izin
      **Account · D1 · Edit** saja → salin token.

@@ -39,9 +39,9 @@ export default function KirimAcosys() {
   if (!isCloudMode())
     return (
       <main className="page inner kirim">
-        <PageHeader title="Kirim Data ACOSYS" subtitle="Khusus pemilik" back="/pilih-toko" />
+        <PageHeader title="Kirim Data ACOSYS" subtitle="Perlu masuk dulu" back="/pilih-toko" />
         <section className="kirim-card">
-          <p>Masuk dulu di Chrome ini dengan link pemilik dari WA, lalu buka halaman ini lagi.</p>
+          <p>Masuk dulu di Chrome ini dengan kata sandi, lalu buka halaman ini lagi.</p>
           <Link className="primary link-button" to="/masuk">
             Masuk
           </Link>

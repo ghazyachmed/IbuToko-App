@@ -878,18 +878,20 @@ function DataAccessLink() {
     )
   return (
     <Link className="data-access" to="/masuk">
-      {session.password ? 'Pemilik? Masuk untuk lihat data asli' : 'Pemilik? Masuk dengan link dari WA'}
+      {session.password ? 'Masuk untuk lihat data asli' : 'Masuk dengan link dari WA'}
     </Link>
   )
 }
 
 /**
- * Halaman masuk pemilik: tempel link dari WA (utama, tanpa sandi) atau sandi
- * (bila diaktifkan). Tempel link perlu untuk app di Layar Utama iPhone, yang
- * menyimpan login terpisah dari Safari. Setelah berhasil, app dimuat ulang.
+ * Halaman masuk pemilik. Bila kata sandi aktif (APP_PASSWORD), kolom sandi
+ * tampil paling atas (mudah diketik, juga lewat TeamViewer di Lenovo) dan
+ * tempel link dari WA dilipat di bawahnya. Tanpa sandi: hanya tempel link
+ * (perlu untuk app di Layar Utama iPhone, yang menyimpan login terpisah dari
+ * Safari). Setelah berhasil, app dimuat ulang.
  */
-function LoginPage() {
-  const session = getCloudSession()
+export function LoginPage() {
+  const session = useSyncExternalStore(subscribeSession, getCloudSession, getCloudSession)
   const [link, setLink] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -923,39 +925,43 @@ function LoginPage() {
     setError('')
     await finish(await cloudLogin(password))
   }
+  const linkForm = (
+    <form className="login-form" onSubmit={submitLink}>
+      <label>
+        Link masuk
+        <input
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          placeholder="Tempel link dari WA"
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+        />
+      </label>
+      {'clipboard' in navigator && (
+        <button type="button" className="data-access" onClick={pasteFromClipboard}>
+          Tempel dari salinan
+        </button>
+      )}
+      <button className={session.password ? 'data-access' : 'primary'} type="submit" disabled={busy}>
+        {busy ? 'Memeriksa…' : session.password ? 'Masuk dengan link' : 'Masuk'}
+      </button>
+    </form>
+  )
   return (
     <main className="welcome">
       <section className="welcome-card">
         <Brand />
         <h1>Masuk</h1>
-        <p className="intro">Khusus pemilik. Salin link masuk dari WA, lalu tempel di sini.</p>
-        <form className="login-form" onSubmit={submitLink}>
-          <label>
-            Link masuk
-            <input
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder="Tempel link dari WA"
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-            />
-          </label>
-          {'clipboard' in navigator && (
-            <button type="button" className="data-access" onClick={pasteFromClipboard}>
-              Tempel dari salinan
-            </button>
-          )}
-          <button className="primary" type="submit" disabled={busy}>
-            {busy ? 'Memeriksa…' : 'Masuk'}
-          </button>
-        </form>
+        <p className="intro">
+          {session.password ? 'Ketik kata sandi untuk melihat data asli toko.' : 'Salin link masuk dari WA, lalu tempel di sini.'}
+        </p>
         {session.password && (
           <form className="login-form" onSubmit={submitPassword}>
             <label>
-              Atau kata sandi
+              Kata sandi
               <input
                 type="password"
                 autoComplete="current-password"
@@ -964,10 +970,11 @@ function LoginPage() {
               />
             </label>
             <button className="primary" type="submit" disabled={busy}>
-              Masuk dengan sandi
+              {busy ? 'Memeriksa…' : 'Masuk'}
             </button>
           </form>
         )}
+        {session.password ? <details className="login-alt"><summary>Masuk dengan link dari WA</summary>{linkForm}</details> : linkForm}
         {error && <p className="form-error">{error}</p>}
         <Link className="data-access" to="/pilih-toko">
           Kembali

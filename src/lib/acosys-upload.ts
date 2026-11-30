@@ -123,7 +123,7 @@ export async function sendFolder(
           lastError = ''
           break
         }
-        if (response.status === 401) throw new Error('Sesi habis. Masuk lagi lewat link pemilik.')
+        if (response.status === 401) throw new Error('Sesi habis. Masuk lagi dengan kata sandi.')
         if (response.status < 500 && response.status !== 429) throw new Error(`Server menolak (${response.status}).`)
         lastError = `Server sibuk (${response.status}).`
       } catch (error) {

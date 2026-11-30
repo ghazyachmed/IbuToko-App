@@ -12,7 +12,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import kittyUrl from '@/assets/hello-kitty.png'
-import { dataLabel, isAcosys, referenceDate } from '@/lib/data-source'
+import { dataAge, dataLabel, isAcosys, referenceDate } from '@/lib/data-source'
 import {
   cloudEnter,
   cloudLogin,
@@ -34,6 +34,7 @@ import {
   BRANCHES,
   type IncomeView,
   type InvoiceView,
+  monthYear,
   type PaymentView,
   type ProductView,
   rupiah,
@@ -987,6 +988,7 @@ function Home() {
   const { branch, setBranch, invoices } = useStore()
   const navigate = useNavigate()
   const unpaid = invoices.filter((invoice) => invoice.branch === branch && invoice.status !== 'Lunas').length
+  const age = dataAge(branch)
   return (
     <main className="page home">
       <HomeHero />
@@ -1054,6 +1056,10 @@ function Home() {
         </span>
         <div>
           <b>{unpaid ? `${unpaid} nota belum lunas` : 'Semua nota lunas'}</b>
+          <small className={age.stale ? 'data-age stale' : 'data-age'}>
+            <span>{age.label}</span>
+            {age.ago && <span> · {age.ago}</span>}
+          </small>
         </div>
         <em>›</em>
       </Link>
@@ -1564,11 +1570,11 @@ function CashBook() {
       <section>
         <div className="summary">
           <span>
-            <small>Masuk bulan ini</small>
+            <small>Masuk {monthYear(month)}</small>
             <b className="in">{rupiah(monthIn)}</b>
           </span>
           <span>
-            <small>Bayar supplier</small>
+            <small>Keluar {monthYear(month)}</small>
             <b className="out">{rupiah(monthOut)}</b>
           </span>
         </div>

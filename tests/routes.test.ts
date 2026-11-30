@@ -69,3 +69,53 @@ describe('dispatch (router API)', () => {
     expect((await res.json()).ok).toBe(true)
   })
 })
+
+describe('catat dari Tanya & Catat lewat Worker (POST /api/records)', () => {
+  const password = 'sandi-uji-lokal'
+  const env = () => makeEnv({ APP_PASSWORD: password })
+  const post = (path: string, body: unknown, cookie = '') =>
+    req(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) })
+
+  async function signIn(e: ReturnType<typeof env>, repo: FakeRepo) {
+    const res = await dispatch(post('/api/login', { password }), e, repo)
+    expect(res.status).toBe(200)
+    return (res.headers.get('Set-Cookie') ?? '').split(';')[0]
+  }
+
+  // Bentuk catatan persis seperti yang dikirim app setelah Ibu menekan "Simpan".
+  const price = {
+    id: 'P-uji-1', branch: 'Gading', date: '2026-10-25', productKey: 'lemfox', productName: 'Lem Fox',
+    supplier: 'Toko Uji', unit: 'dus', unitPrice: 480000, shipping: 10000, acosysRecorded: false,
+  }
+
+  it('tanpa masuk → 401 dan tidak menyimpan apa pun', async () => {
+    const repo = new FakeRepo()
+    const res = await dispatch(post('/api/records', { kind: 'price', record: price }), env(), repo)
+    expect(res.status).toBe(401)
+    expect(repo.saved).toHaveLength(0)
+  })
+
+  it('masuk dengan kata sandi → harga beli tersimpan dan terbaca lagi di HP lain', async () => {
+    const repo = new FakeRepo()
+    const e = env()
+    const cookie = await signIn(e, repo)
+    const saved = await dispatch(post('/api/records', { kind: 'price', record: price }, cookie), e, repo)
+    expect(saved.status).toBe(201)
+    expect(repo.saved).toMatchObject([{ id: 'P-uji-1', branch: 'Gading', kind: 'price', productKey: 'lemfox' }])
+    const list = await dispatch(req('/api/records', { headers: { Cookie: cookie } }), e, repo)
+    expect(list.status).toBe(200)
+    expect(list.headers.get('Cache-Control')).toContain('no-store')
+    expect(await list.text()).toContain('Toko Uji')
+  })
+
+  it('harga jual di bawah harga beli terakhir → 422 dengan pesan, tidak disimpan', async () => {
+    const repo = new FakeRepo({ costs: { 'Gading|lemfox': { date: '2026-09-01', basePrice: 46000 } } })
+    const e = env()
+    const cookie = await signIn(e, repo)
+    const sell = { id: 'S-uji-1', branch: 'Gading', date: '2026-10-25', productKey: 'lemfox', sellPrice: 40000, previous: 53000 }
+    const res = await dispatch(post('/api/records', { kind: 'sell_price', record: sell }, cookie), e, repo)
+    expect(res.status).toBe(422)
+    expect(await res.json()).toMatchObject({ message: 'Harga jual di bawah harga beli terakhir.' })
+    expect(repo.saved).toHaveLength(0)
+  })
+})

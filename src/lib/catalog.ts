@@ -31,6 +31,8 @@ export const applySynonyms = (value: string) =>
     .toLowerCase()
     .replace(/\bspons?\s*ati\b/g, 'busa ati')
     .replace(/(\d)\s*(kilo|kilogram)\b/g, '$1 kg')
+    .replace(/(\d)\s*(mili|milimeter)\b/g, '$1 mm')
+    .replace(/(\d)\s*(senti|centi|sentimeter|centimeter)\b/g, '$1 cm')
     .replace(/(\d)\s*(meter|mtr)\b/g, '$1 m')
 
 /**
@@ -52,11 +54,46 @@ export const searchTokens = (value: string) =>
     .filter(Boolean)
 
 /**
+ * Ukuran tebal di kueri ("9mm", "1 cm") dipisah dari token biasa dan dihitung
+ * dalam mm, supaya "spon ati 9mm" cocok dengan "Busa Ati 0,9 hitam" (ACOSYS).
+ */
+function splitSizes(tokens: string[]) {
+  const rest: string[] = []
+  const sizes: number[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    const unit = tokens[i + 1]
+    if (/^\d+(\.\d+)?$/.test(tokens[i]) && (unit === 'mm' || unit === 'cm')) {
+      sizes.push(Number(tokens[i]) * (unit === 'cm' ? 10 : 1))
+      i++
+    } else rest.push(tokens[i])
+  }
+  return { tokens: rest, sizes }
+}
+
+/**
+ * Ukuran (mm) yang tertulis di nama barang: "10 mm", "2 cm", atau desimal tanpa
+ * satuan seperti "0,9" (cm, kebiasaan ACOSYS untuk busa/spon) = 9 mm.
+ */
+export function sizesInName(name: string) {
+  const sizes: number[] = []
+  for (const match of name.toLowerCase().matchAll(/(?<![\d/])(\d+(?:[.,]\d+)?)\s*(mm|cm)?(?![\d/a-z])/g)) {
+    const value = Number(match[1].replace(',', '.'))
+    if (match[2] === 'mm') sizes.push(value)
+    else if (match[2] === 'cm' || /[.,]/.test(match[1])) sizes.push(value * 10)
+  }
+  return sizes
+}
+
+/**
  * Setiap token kueri harus menjadi awalan salah satu kata pada nama barang.
  * "Ban L20" cocok dengan "Ban L20 R 36 Y Merah"; "9" tidak cocok dengan "190".
  */
 export function matchesQuery(name: string, query: string | string[]) {
-  const queryTokens = Array.isArray(query) ? query : searchTokens(query)
+  const { tokens: queryTokens, sizes } = splitSizes(Array.isArray(query) ? query : searchTokens(query))
+  if (sizes.length) {
+    const own = sizesInName(name)
+    if (!sizes.every((size) => own.some((item) => Math.abs(item - size) < 0.01))) return false
+  }
   if (!queryTokens.length) return true
   // Pisahkan "A/B", tapi pecahan angka seperti "1/2" tetap utuh.
   const nameTokens = searchTokens(name.replace(/(?<!\d)\/|\/(?!\d)/g, ' / '))

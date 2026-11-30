@@ -1,9 +1,12 @@
-import type { AppRepo, InboxPart, RecordKind, StoredRecord } from '../worker/repo'
+import type { AppRepo, ChatRow, InboxPart, RecordKind, StoredRecord } from '../worker/repo'
 
 /** Repo tiruan di memori: tidak menyentuh D1, untuk menguji validasi & handler. */
 export class FakeRepo implements AppRepo {
   saved: StoredRecord[] = []
   inbox: InboxPart[] = []
+  chats = new Map<string, ChatRow>()
+  /** true = tabel app_chat belum ada (migrasi belum dijalankan). */
+  chatBroken = false
   constructor(
     private readonly data: {
       invoices?: Record<string, { branch: string; total: number }>
@@ -33,6 +36,14 @@ export class FakeRepo implements AppRepo {
   }
   async ping() {
     return true
+  }
+  async getChat(device: string, branch: string) {
+    if (this.chatBroken) throw new Error('no such table: app_chat')
+    return this.chats.get(`${device}|${branch}`) ?? null
+  }
+  async putChat(device: string, branch: string, week: string, itemsJson: string, draft: string) {
+    if (this.chatBroken) throw new Error('no such table: app_chat')
+    this.chats.set(`${device}|${branch}`, { week, items_json: itemsJson, draft })
   }
   async saveInboxPart(part: InboxPart) {
     this.inbox = this.inbox.filter((p) => !(p.batch === part.batch && p.part === part.part))

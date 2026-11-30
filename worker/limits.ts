@@ -16,6 +16,8 @@ export const DAILY_BUDGET = {
   // Workers AI gratis 10.000 neuron/hari; 1 terjemahan ±30–40 neuron (Llama 3.3 70B).
   ai: 250,
   sync: 300, // potongan unggahan agen PC kasir (±10 per cabang per malam)
+  chat_read: 2_000, // buka Tanya & Catat (muat riwayat pekan ini)
+  chat_write: 5_000, // simpan riwayat/ketikan (1 baris per HP+cabang, ditimpa)
 } as const
 export type BudgetKind = keyof typeof DAILY_BUDGET
 

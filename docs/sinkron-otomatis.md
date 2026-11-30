@@ -1,10 +1,11 @@
 # Sinkron ACOSYS → Cloud
 
-**Status 29 Nov 2026:**
+**Status 30 Nov 2026:**
 - **Cara utama sekarang: manual dari Lenovo** lewat halaman *Kirim Data
   ACOSYS* di Chrome → panduan [kirim-dari-lenovo.md](kirim-dari-lenovo.md).
   Sudah dijalankan sungguhan dari Chrome Lenovo (30 Nov 2026): kedua toko
-  terkirim dan diolah, hasil identik.
+  terkirim dan diolah, hasil identik. Secret GitHub (langkah 4 di bawah)
+  belum dipasang, jadi kiriman masih diolah dari Mac.
 - **Otomatis penuh dari PC kasir** (agen terjadwal, dokumen ini): sisi cloud
   dan agen sudah jadi, tetapi **belum dipasang** karena belum ada akses ke PC
   kasir Gading/Palur. Bisa dinyalakan kapan saja akses itu ada.

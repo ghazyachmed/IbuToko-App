@@ -1,9 +1,10 @@
 import { SUPPLIER_ALIASES } from '@/data/katalog'
 import { matchesQuery, searchTokens } from './catalog'
-import { referenceDate } from './data-source'
+import { isAcosys, referenceDate } from './data-source'
 import { entryBasePrice } from './store'
 import {
   type Branch,
+  monthYear,
   numberID,
   type ProductView,
   type PurchaseRecord,
@@ -208,13 +209,38 @@ function latestPerSupplier(product: ProductView, supplier?: string) {
   return [...map.values()].sort((a, b) => a.basePrice - b.basePrice)
 }
 
+/** Kelompokkan riwayat (terbaru dulu) yang harganya sama berturut-turut, dari supplier yang sama. */
+function priceRuns(history: PurchaseRecord[]) {
+  const runs: PurchaseRecord[][] = []
+  for (const item of history) {
+    const last = runs.at(-1)
+    if (last && last[0].supplier === item.supplier && Math.round(last[0].basePrice) === Math.round(item.basePrice)) last.push(item)
+    else runs.push([item])
+  }
+  return runs
+}
+/** "30 Jul" untuk satu pembelian; "23 Agu 2025 – 30 Jul" bila harganya sama beberapa kali. */
+const keepTogether = (value: string) => value.replace(/ /g, '\u00a0')
+const runLabel = (run: PurchaseRecord[]) =>
+  run.length > 1 ? `${keepTogether(tgl(run.at(-1)!.date))} – ${keepTogether(tgl(run[0].date))}` : tgl(run[0].date)
+
 /* ---------- supplier, angka, satuan ---------- */
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-function knownSuppliers(data: TokoData) {
-  const names = new Set<string>(Object.keys(SUPPLIER_ALIASES))
-  for (const product of data.products) for (const supplier of product.suppliers) names.add(supplier)
+/** "PT Kondang Jaya" / "PT.ALTA JAYA" juga dikenal sebagai "kondang jaya" / "alta jaya". */
+const withoutCompanyPrefix = (name: string) => name.toLowerCase().replace(/^(pt|cv|ud|tb|pd)(\.\s*|\s+)/, '').trim()
+
+/**
+ * Nama supplier yang dikenal: hanya yang ada di data toko yang sedang dibuka
+ * (Gading/Palur beda penulisan). Alias katalog dipakai hanya bila namanya ada
+ * di data, supaya supplier simulasi tidak menutupi nama asli ACOSYS.
+ */
+function knownSuppliers(data: TokoData, branch?: Branch) {
+  const names = new Set<string>()
+  for (const product of data.products)
+    if (!branch || product.branch === branch) for (const supplier of product.suppliers) names.add(supplier)
+  for (const invoice of data.invoices) if (!branch || invoice.branch === branch) names.add(invoice.supplier)
   // Nama pendek: kata pertama (≥4 huruf) bila hanya dipakai satu supplier,
   // mis. "Lemindo" → "LEMINDO Q-Bond" dari data ACOSYS.
   const firstWord = (name: string) => name.toLowerCase().split(/[\s(/-]+/)[0] ?? ''
@@ -223,21 +249,26 @@ function knownSuppliers(data: TokoData) {
   return [...names].map((name) => {
     const short = firstWord(name)
     const extra = short.length >= 4 && short !== name.toLowerCase() && firstCount.get(short) === 1 ? [short] : []
+    const plain = withoutCompanyPrefix(name)
+    const bare = plain.length >= 4 && plain !== name.toLowerCase() ? [plain] : []
     return {
       name,
-      aliases: [...(SUPPLIER_ALIASES[name] ?? []), name.toLowerCase(), ...extra].sort((a, b) => b.length - a.length),
+      aliases: [...(SUPPLIER_ALIASES[name] ?? []), name.toLowerCase(), ...bare, ...extra].sort((a, b) => b.length - a.length),
     }
   })
 }
 
-function findSuppliers(text: string, data: TokoData) {
+function findSuppliers(text: string, data: TokoData, branch?: Branch) {
   const lower = text.toLowerCase()
   const found: Array<{ name: string; alias: string }> = []
-  for (const supplier of knownSuppliers(data)) {
+  for (const supplier of knownSuppliers(data, branch)) {
     const alias = supplier.aliases.find((item) => new RegExp(`\\b${escapeRegex(item)}\\b`).test(lower))
     if (alias) found.push({ name: supplier.name, alias })
   }
-  return found
+  // "Spon ati 9mm dari Kondang Jaya": yang disebut setelah "dari" itulah suppliernya.
+  // Nama lain yang ikut cocok (di Gading ada supplier bernama "spon ati") adalah kata barang.
+  const named = found.filter((item) => new RegExp(`\\bdari\\s+${escapeRegex(item.alias)}\\b`).test(lower))
+  return named.length ? named : found
 }
 
 function stripSuppliers(text: string, found: Array<{ alias: string }>) {
@@ -404,7 +435,7 @@ function inputAnswer(question: string, branch: Branch, data: TokoData, money: Mo
   const isSell = /\bjual\b/.test(lower)
   const amount = money.find((item) => !item.shipping)!
   const shipping = money.find((item) => item.shipping)?.value ?? 0
-  const suppliers = findSuppliers(question, data)
+  const suppliers = findSuppliers(question, data, branch)
   const unitPhrase = parseUnitPhrase(question)
 
   let rest = stripSuppliers(question, suppliers)
@@ -687,23 +718,26 @@ function productAnswer(question: string, branch: Branch, matches: ProductView[],
   }
 
   if (supplier || /kemarin/.test(q)) {
+    const lines: string[] = []
     for (const product of list) {
-      const history = product.history.filter((item) => !supplier || item.supplier === supplier).slice(0, 3)
+      // Harga sama berturut-turut digabung: "23 Agu 2025 – 30 Jul" (bukan tiga baris sama).
+      const runs = priceRuns(product.history.filter((item) => !supplier || item.supplier === supplier)).slice(0, 3)
       const other = supplier ? latestPerSupplier(product).find((item) => item.supplier !== supplier) : undefined
       cards.push({
         title: product.name,
         sub: supplier ? `Harga beli dari ${supplier}` : 'Riwayat harga beli',
         rows: [
-          ...(history.length
-            ? history.map((item) => row(supplier ? tgl(item.date) : `${tgl(item.date)} · ${item.supplier}`, costValue(product, item)))
+          ...(runs.length
+            ? runs.map((run) => row(supplier ? runLabel(run) : `${runLabel(run)} · ${run[0].supplier}`, costValue(product, run[0])))
             : [row('Harga beli', 'Belum ada')]),
           ...(other ? [row(`Pembanding: ${other.supplier} · ${tgl(other.date)}`, costValue(product, other))] : []),
           row('Harga jual sekarang', per(product.sellPrice, product.baseUnit)),
         ],
       })
-      history.forEach((item) => sources.push(purchaseSource(item)))
+      if (list.length === 1 && runs[0]?.length > 1) lines.push(`Masih sama sejak ${tgl(runs[0].at(-1)!.date)}.`)
+      runs.flat().forEach((item) => sources.push(purchaseSource(item)))
     }
-    return done()
+    return done(lines)
   }
 
   for (const product of list) {
@@ -728,7 +762,7 @@ function compareAnswer(question: string, branch: Branch, data: TokoData): Answer
   if (parts.length < 2) return null
   const products = data.products.filter((product) => product.branch === branch)
   const sides = parts.slice(0, 2).map((part) => {
-    const suppliers = findSuppliers(part, data)
+    const suppliers = findSuppliers(part, data, branch)
     const supplier = suppliers[0]?.name
     const tokens = searchTokens(stripSuppliers(part, suppliers)).filter((token) => !STOP_WORDS.has(token))
     const candidates = products.filter(
@@ -856,7 +890,7 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
       /harga\s+(beli|jual|baru)|\bhpp\b/.test(q))
   if (wantsInput) return inputAnswer(question, branch, data, money, pick)
 
-  const suppliers = findSuppliers(question, data)
+  const suppliers = findSuppliers(question, data, branch)
   if (/murah|mahal/.test(q)) {
     const compared = compareAnswer(question, branch, data)
     if (compared) return compared
@@ -886,6 +920,24 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
     const outgoing = data.payments
       .filter((item) => item.branch === branch && item.date.startsWith(month))
       .reduce((sum, item) => sum + item.amount, 0)
+    // Data ACOSYS: yang tercatat hanya penjualan dan nota belanja. Saldo kas/bank
+    // tidak ada di ACOSYS, jadi tidak ditampilkan (tidak dikarang).
+    if (isAcosys())
+      return {
+        branch,
+        lines: [],
+        cards: [
+          {
+            title: `Uang ${branch}`,
+            rows: [
+              row(`Penjualan ${monthYear(month)}`, rupiah(incoming), 'good'),
+              row(`Belanja ke supplier ${monthYear(month)}`, rupiah(outgoing), 'warn'),
+            ],
+          },
+        ],
+        notes: ['Dari catatan ACOSYS. Saldo kas & bank tidak dicatat di ACOSYS.'],
+        sources: [{ label: `Buku Uang • ${monthYear(month)}`, to: '/app/buku-uang' }],
+      }
     return {
       branch,
       lines: [],
@@ -894,13 +946,13 @@ export function answerQuestion(question: string, currentBranch: Branch, data: To
           title: `Uang ${branch}`,
           rows: [
             row('Uang tercatat', rupiah(total), 'good'),
-            row('Masuk bulan ini', rupiah(incoming), 'good'),
-            row('Bayar supplier bulan ini', rupiah(outgoing), 'warn'),
+            row(`Masuk ${monthYear(month)}`, rupiah(incoming), 'good'),
+            row(`Bayar supplier ${monthYear(month)}`, rupiah(outgoing), 'warn'),
           ],
         },
       ],
       notes: ['Uang tunai di laci belum termasuk.'],
-      sources: [{ label: 'Buku Uang • bulan ini', to: '/app/buku-uang' }],
+      sources: [{ label: `Buku Uang • ${monthYear(month)}`, to: '/app/buku-uang' }],
     }
   }
 

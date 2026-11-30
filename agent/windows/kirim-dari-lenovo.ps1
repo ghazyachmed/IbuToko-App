@@ -1,6 +1,7 @@
 # Peluncur manual di Lenovo: pilih cabang + folder SALINAN database, lalu kirim
 # ke Toko Santri. Tidak butuh user/sandi MySQL. Data muncul di app setelah
-# diproses (jadwal 22.00 / 07.00 WIB, atau tombol "Run workflow" di GitHub).
+# diproses (jadwal 22.00 / 07.00 WIB bila secret Cloudflare terpasang di GitHub,
+# tombol "Run workflow", atau dari Mac).
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Definition
 . (Join-Path $Here 'config.ps1')

@@ -188,7 +188,7 @@ walau HSTS sudah dipasang) dan **Bot Fight Mode**.
 | Request Worker | 100.000 | 3 per buka app (session, data, records) | Rate limit 60/menit/IP | > 1.000× pemakaian sekarang |
 | CPU per request | 10 ms | Data disusun sebagai teks | Cache 5 menit | Aman |
 | D1 baca | 5 juta baris | ±2.800 per muat data penuh | Maks 1.200 muat/hari (3,4 jt) | Aman |
-| D1 tulis | 100.000 baris | 1 per catatan + 1 per hitung kuota; ±2.800 per sinkron | Maks 2.000 catatan/hari | Aman |
+| D1 tulis | 100.000 baris | 1 per catatan + 1 per hitung kuota; ±2.800 per sinkron; 1 per simpan riwayat chat | Maks 2.000 catatan + 5.000 simpan chat/hari | Aman |
 | Workers AI | 10.000 neuron | ±30–40 per terjemahan | Maks 250/hari + token bucket di HP | Aman |
 | D1 simpan | 5 GB | ±1 KB per catatan | — | ±5 juta catatan |
 

@@ -4,6 +4,7 @@
  * asal permintaan → handler. Menambah rute = menambah satu baris.
  */
 import { askAi } from './ai'
+import { getChat, saveChat } from './chat'
 import {
   accessKeyOk,
   clearCookie,
@@ -113,6 +114,9 @@ const saveRecord: Handler = async ({ request, env, repo }) => {
 
 const ask: Handler = async ({ request, env }) => askAi(request, env)
 
+const chatLoad: Handler = async ({ url, env, repo }) => getChat(url, env, repo)
+const chatSave: Handler = async ({ request, env, repo }) => saveChat(request, env, repo)
+
 /* ---------- sinkron otomatis: agen PC kasir → sync_inbox ---------- */
 
 const MAX_PART_BODY = 1_000_000
@@ -159,6 +163,8 @@ export const ROUTES: Route[] = [
   { method: 'GET', path: '/api/records', access: 'login', handler: listRecords },
   { method: 'POST', path: '/api/records', access: 'login', handler: saveRecord },
   { method: 'POST', path: '/api/ask', access: 'login', handler: ask },
+  { method: 'GET', path: '/api/chat', access: 'login', handler: chatLoad },
+  { method: 'POST', path: '/api/chat', access: 'login', handler: chatSave },
   { method: 'POST', path: '/api/sync/upload', access: 'sync', handler: syncUpload },
   // Sama, tapi dari halaman "Kirim Data ACOSYS" (Chrome di Lenovo) dengan sesi pemilik.
   { method: 'POST', path: '/api/sync/owner-upload', access: 'login', handler: syncUpload },

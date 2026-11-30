@@ -4,6 +4,8 @@
  */
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { matchesQuery, searchTokens } from '@/lib/catalog'
+import { restoreChat } from '@/lib/chat'
+import { loadChat, peekChat, saveChat } from '@/lib/chat-store'
 import { dataLabel, isAcosys } from '@/lib/data-source'
 import { askAiIntent, isCloudMode } from '@/lib/store'
 import {
@@ -18,6 +20,12 @@ import {
 import { todayISO } from '@/lib/toko-types'
 import { Link } from '@/router'
 import { AcosysChoice, type ConfirmOutcome, haptic, Icon, PageHeader, useStore } from './TokoApp'
+
+/** "Rp 107.000/Lembar" boleh turun baris setelah "/", bukan di tengah angka atau kata. */
+function breakAfterSlash(value: string) {
+  const parts = value.split('/')
+  return parts.flatMap((part, index) => (index < parts.length - 1 ? [`${part}/`, <wbr key={index} />] : [part]))
+}
 
 /** Hasil simpan (dari store) → kartu analisis untuk chat. */
 function savedResult(outcome: ConfirmOutcome): SavedResult {
@@ -38,7 +46,7 @@ function AnswerCards({ cards }: { cards?: Card[] }) {
             {card.rows.map((item, rowIndex) => (
               <div key={rowIndex} className={item.tone ?? ''}>
                 <dt>{item.label}</dt>
-                <dd>{item.value}</dd>
+                <dd>{breakAfterSlash(item.value)}</dd>
               </div>
             ))}
           </dl>
@@ -69,8 +77,11 @@ const EXAMPLES = [
 export default function AskData() {
   const store = useStore()
   const { branch, invoices, payments, customerIncome, balances, products, confirmAction } = store
-  const [input, setInput] = useState('')
-  const [chat, setChat] = useState<ChatItem[]>([])
+  // Riwayat pekan ini + ketikan yang belum terkirim (lihat chat-store.ts).
+  const remembered = branch ? peekChat(branch) : null
+  const [input, setInput] = useState(() => remembered?.draft ?? '')
+  const [chat, setChat] = useState<ChatItem[]>(() => (remembered ? restoreChat<ChatItem>(remembered.items) : []))
+  const [loaded, setLoaded] = useState(Boolean(remembered))
   const examples = useMemo(() => {
     if (!isAcosys()) return EXAMPLES
     // Data ACOSYS: contoh memakai barang asli cabang ini.
@@ -89,7 +100,60 @@ export default function AskData() {
   }, [products, branch])
   const [acosys, setAcosys] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
-  const nextId = useRef(1)
+  // Id berbasis waktu: pesan baru tidak bentrok dengan riwayat yang dimuat.
+  const nextId = useRef(Date.now())
+  const latest = useRef({ chat, input, loaded })
+  useEffect(() => {
+    latest.current = { chat, input, loaded }
+  })
+
+  // Muat riwayat pekan ini (cloud bila sudah masuk). Pesan yang terlanjur dikirim tetap ada.
+  useEffect(() => {
+    if (!branch) return
+    let alive = true
+    void loadChat(branch).then((stored) => {
+      if (!alive) return
+      const items = restoreChat<ChatItem>(stored.items)
+      setChat((current) => {
+        const known = new Set(items.map((item) => item.id))
+        return [...items, ...current.filter((item) => !known.has(item.id))]
+      })
+      setInput((current) => current || stored.draft)
+      setLoaded(true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [branch])
+
+  // Simpan otomatis: percakapan segera, ketikan setelah berhenti mengetik.
+  const previousChat = useRef(chat)
+  useEffect(() => {
+    if (!branch || !loaded) return
+    const chatChanged = previousChat.current !== chat
+    previousChat.current = chat
+    const timer = setTimeout(() => saveChat(branch, chat, input), chatChanged ? 400 : 1500)
+    return () => clearTimeout(timer)
+  }, [chat, input, branch, loaded])
+
+  // App ditutup / pindah aplikasi / pindah halaman: simpan saat itu juga.
+  useEffect(() => {
+    if (!branch) return
+    const flush = () => {
+      const { chat: items, input: draft, loaded: ready } = latest.current
+      if (ready) saveChat(branch, items, draft, true)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [branch])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })

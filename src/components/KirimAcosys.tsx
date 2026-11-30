@@ -1,7 +1,8 @@
 /**
  * "Kirim Data ACOSYS": dibuka di Chrome pada Lenovo. Pilih cabang + folder
  * SALINAN database, lalu kirim ke cloud (sesi pemilik). Tanpa memasang apa pun
- * dan tanpa kunci tersimpan di Lenovo. Diolah GitHub Actions (22.00 / 07.00 WIB).
+ * dan tanpa kunci tersimpan di Lenovo. Diolah GitHub Actions (22.00 / 07.00 WIB,
+ * hanya bila secret Cloudflare sudah dipasang) atau dari Mac (sync_from_inbox.py).
  */
 import { useEffect, useRef, useState } from 'react'
 import { checkFolder, type FolderCheck, sendFolder } from '@/lib/acosys-upload'
@@ -143,8 +144,8 @@ export default function KirimAcosys() {
         {stage.kind === 'sending' && <progress max={stage.total} value={stage.done} aria-label="Kemajuan kirim" />}
         {stage.kind === 'sent' && (
           <p className="kirim-ok" role="status">
-            Terkirim ✓ ({stage.parts} bagian). Data di app diperbarui setelah diproses: otomatis pukul 22.00 WIB, atau segera
-            lewat tombol <b>Run workflow</b> di GitHub.
+            Terkirim ✓ ({stage.parts} bagian). Kiriman aman menunggu di cloud sampai diolah. Setelah diolah, app menulis{' '}
+            <b>Data ACOSYS per</b> tanggal yang baru.
           </p>
         )}
         {stage.kind === 'error' && (

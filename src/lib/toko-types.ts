@@ -3,6 +3,10 @@ export type BranchCode = 'gading' | 'palur'
 export type InvoiceStatus = 'Belum Bayar' | 'Sebagian' | 'Lunas'
 export const BRANCHES: Branch[] = ['Gading', 'Palur']
 
+/** Status nota. Nota Rp 0 (ada di ACOSYS) tidak punya sisa, jadi Lunas, bukan "belum bayar". */
+export const invoiceStatus = (amountPaid: number, remainingBalance: number): InvoiceStatus =>
+  remainingBalance <= 0 ? 'Lunas' : amountPaid <= 0 ? 'Belum Bayar' : 'Sebagian'
+
 export type InvoiceItem = {
   productId: string
   product: string
@@ -195,6 +199,10 @@ export const shortDate = (value: string) =>
     month: 'short',
     year: 'numeric',
   }).format(new Date(`${value.slice(0, 10)}T12:00:00`))
+
+/** "Okt 2026". Dipakai ganti "bulan ini": data ACOSYS bisa dari bulan lalu. */
+export const monthYear = (value: string) =>
+  new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${value.slice(0, 7)}-15T12:00:00`))
 
 export const localDate = (date: Date) => {
   const y = date.getFullYear()

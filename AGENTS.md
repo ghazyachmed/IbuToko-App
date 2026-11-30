@@ -102,6 +102,11 @@ Toolchain: Node 22 (`.node-version`, `.nvmrc`), pnpm 10 (`packageManager`).
   keep body text ≥ 1rem and small notes ≥ 0.875rem (the owner reads on a phone).
 - Tanya & Catat answers are short intro lines + `cards` (title + label/value
   rows) + small `notes`. No long sentences packed with numbers.
+- Tanya & Catat keeps this week's chat (week starts Monday 00:00 WIB) and the
+  unsent draft: logged in → D1 `app_chat` via `GET/POST /api/chat` (one row per
+  random device id + branch, overwritten; `src/lib/chat-store.ts`); visitors →
+  localStorage (simulated data only); dev snapshot → memory only. Never put real
+  answers in localStorage. Migration `0005_app_chat.sql` is applied manually.
 - Tanya & Catat order: rules (on device) → cache → AI. Only when the rules
   return `understood: false` (cloud mode) does the app call `/api/ask`
   (`worker/ai.ts`, Workers AI). The AI only fills a form (intent, item,

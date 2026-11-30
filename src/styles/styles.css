@@ -2018,6 +2018,22 @@
   font-family: var(--font-round);
   font-weight: 600;
 }
+/* Tanggal data di Beranda: Ibu langsung tahu datanya per kapan. */
+.reminder .data-age {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+/* Data lebih dari 7 hari: oranye tua (kontras ≥ 4.5:1 di latar pink). */
+.reminder .data-age.stale {
+  color: #8a5612;
+}
+/* Bila tidak muat, patah di antara tanggal dan umur, bukan di tengah kata. */
+.reminder .data-age span {
+  white-space: nowrap;
+}
 .inner-head h1,
 .branch-content h1 {
   font-family: var(--font-round);
@@ -2882,7 +2898,8 @@ body {
   font-weight: 800;
   line-height: 1.35;
   text-align: right;
-  overflow-wrap: anywhere;
+  /* Jangan memotong angka ("Rp 74.25|0"); patah hanya setelah "/" (lihat AskData). */
+  overflow-wrap: break-word;
 }
 .answer-card .good dd {
   color: var(--green);

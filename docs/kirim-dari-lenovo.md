@@ -7,7 +7,7 @@ software, tidak menyimpan kunci di Lenovo, tidak butuh Mac.
 ```text
 PC kasir toko ──(salin folder, seperti biasa)──▶ Lenovo E:\data_acosys
 Lenovo Chrome ──"Kirim Data ACOSYS"──▶ cloud (inbox)
-22.00 WIB (atau tombol Run workflow) ──▶ diolah ──▶ app Ibu diperbarui
+diolah (GitHub 22.00 WIB bila secret terpasang, atau dari Mac) ──▶ app Ibu diperbarui
 ```
 
 ## Sekali saja (persiapan)
@@ -40,9 +40,13 @@ Lenovo Chrome ──"Kirim Data ACOSYS"──▶ cloud (inbox)
    Chrome bertanya izin mengunggah folder → *Upload*. Periksa ringkasan:
    nama folder, **tanggal penjualan terakhir**, ukuran.
 5. **3. Kirim** → tunggu sampai "Terkirim ✓".
-6. Data di app berubah setelah diolah: otomatis pukul **22.00 WIB**, atau
-   segera lewat GitHub → *Actions → Sinkron ACOSYS → Run workflow*. App lalu
-   menulis "Data ACOSYS per <tanggal baru>".
+6. Data di app berubah setelah kiriman diolah. App lalu menulis
+   "Data ACOSYS per <tanggal baru>".
+   - **Bila persiapan langkah 2 sudah dipasang:** otomatis pukul **22.00 WIB**,
+     atau segera lewat GitHub → *Actions → Sinkron ACOSYS → Run workflow*.
+   - **Bila belum (kondisi 30 Nov 2026):** kabari pengelola app; kiriman diolah
+     dari Mac. Halaman Kirim Data sengaja tidak menjanjikan jam, karena
+     halaman itu tidak tahu apakah pengolah otomatis sudah aktif.
 
 ## Pengaman yang sudah ada
 

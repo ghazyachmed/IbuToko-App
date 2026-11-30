@@ -22,7 +22,12 @@ export interface AppRepo {
   acosysTables(): Promise<AcosysTables>
   ping(): Promise<boolean>
   saveInboxPart(part: InboxPart): Promise<void>
+  getChat(device: string, branch: string): Promise<ChatRow | null>
+  putChat(device: string, branch: string, week: string, itemsJson: string, draft: string): Promise<void>
 }
+
+/** Riwayat Tanya & Catat pekan ini untuk satu HP + cabang. */
+export type ChatRow = { week: string; items_json: string; draft: string }
 
 const rows = <T>(result: D1Result<T>) => result.results
 
@@ -94,6 +99,26 @@ export class D1Repo implements AppRepo {
         'INSERT OR REPLACE INTO sync_inbox (batch_id, branch, part, parts, sha256, data, processed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)',
       )
       .bind(part.batch, part.branch, part.part, part.parts, part.sha256, part.data)
+      .run()
+  }
+
+  async getChat(device: string, branch: string) {
+    const found = rows(
+      await this.db
+        .prepare('SELECT week, items_json, draft FROM app_chat WHERE device = ?1 AND branch = ?2')
+        .bind(device, branch)
+        .all<ChatRow>(),
+    )
+    return found[0] ?? null
+  }
+
+  /** Satu baris per HP + cabang, ditimpa: jumlah baris tidak bertambah. */
+  async putChat(device: string, branch: string, week: string, itemsJson: string, draft: string) {
+    await this.db
+      .prepare(
+        "INSERT OR REPLACE INTO app_chat (device, branch, week, items_json, draft, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'))",
+      )
+      .bind(device, branch, week, itemsJson, draft)
       .run()
   }
 

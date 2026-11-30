@@ -12,6 +12,7 @@ import type {
   SellPriceEntry,
   TokoData,
 } from './toko-types'
+import { invoiceStatus } from './toko-types'
 
 const SIM_KEYS = {
   payments: 'toko-santri-simulasi-pembayaran-v1',
@@ -393,7 +394,7 @@ export function composeData(local: LocalRecords): TokoData {
       amountPaid,
       remainingBalance,
       paidDates: (datesByInvoice.get(invoice.id) ?? []).sort(),
-      status: amountPaid <= 0 ? 'Belum Bayar' : remainingBalance <= 0 ? 'Lunas' : 'Sebagian',
+      status: invoiceStatus(amountPaid, remainingBalance),
     }
   })
 
